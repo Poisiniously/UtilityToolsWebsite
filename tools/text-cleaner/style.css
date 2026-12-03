@@ -1,0 +1,47 @@
+body {
+  padding: 20px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.container {
+  width: 100%;
+  max-width: 700px;
+  padding: 32px;
+  border-radius: var(--radius-xl);
+}
+
+h1 {
+  font-size: 1.8rem;
+  margin-bottom: 8px;
+}
+
+.subtitle {
+  text-align: center;
+  color: var(--text-secondary);
+  margin-bottom: 24px;
+  font-size: 0.95rem;
+}
+
+#textInput {
+  height: 220px;
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  resize: vertical;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.button-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.action-copy {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  padding: 13px;
+  font-size: 1rem;
+}

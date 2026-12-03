@@ -1,388 +1,56 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Immersive Dark Desktop Calculator</title>
-    <style>
-        :root {
-            --bg-gradient: radial-gradient(circle at center, #111115 0%, #040406 100%);
-            --panel-bg: rgba(255, 255, 255, 0.01);
-            --border-color: rgba(255, 255, 255, 0.04);
-            --text-primary: #f8fafc;
-            --text-secondary: #64748b;
-            --accent-glow: rgba(167, 139, 250, 0.15);
-            --accent-color: #a78bfa;
-        }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        body {
-            background: var(--bg-gradient);
-            color: var(--text-primary);
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            overflow: hidden;
-            padding: 40px;
-        }
-
-        /* The dashboard fills the screen while maintaining comfortable proportions (max. 1400px) */
-        .workspace {
-            display: grid;
-            grid-template-columns: 350px 1fr;
-            width: 100%;
-            max-width: 1300px;
-            height: 80vh;
-            background: var(--panel-bg);
-            border: 1px solid var(--border-color);
-            border-radius: 40px;
-            box-shadow: 0 40px 100px rgba(0, 0, 0, 0.8);
-            overflow: hidden;
-            backdrop-filter: blur(20px);
-        }
-
-        /* LEFT SIDE: Calculation history */
-        .history-panel {
-            border-right: 1px solid var(--border-color);
-            padding: 2.5rem;
-            display: flex;
-            flex-direction: column;
-            background: rgba(0, 0, 0, 0.2);
-        }
-
-        .history-title {
-            font-size: 0.9rem;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            color: var(--text-secondary);
-            margin-bottom: 2rem;
-            font-weight: 600;
-        }
-
-        .history-log {
-            flex: 1;
-            overflow-y: auto;
-            display: flex;
-            flex-direction: column;
-            gap: 1.5rem;
-            padding-right: 10px;
-            scrollbar-width: thin;
-            scrollbar-color: rgba(255,255,255,0.05) transparent;
-        }
-
-        .history-item {
-            text-align: right;
-            animation: fadeIn 0.3s ease;
-        }
-
-        .history-expr {
-            color: var(--text-secondary);
-            font-size: 1.1rem;
-            margin-bottom: 0.2rem;
-        }
-
-        .history-res {
-            color: var(--accent-color);
-            font-size: 1.4rem;
-            font-weight: 300;
-        }
-
-        /* RIGHT SIDE: Main calculator */
-        .calc-panel {
-            display: flex;
-            flex-direction: column;
-            padding: 3rem;
-            justify-content: space-between;
-        }
-
-        /* Riesiges, kinoreifes Display */
-        .display-section {
-            text-align: right;
-            margin-bottom: 2rem;
-        }
-
-        .formula-preview {
-            color: var(--text-secondary);
-            font-size: 1.5rem;
-            min-height: 2rem;
-            font-weight: 300;
-            letter-spacing: 1px;
-        }
-
-        .main-display {
-            font-size: 5.5rem;
-            font-weight: 100;
-            letter-spacing: -2px;
-            color: #ffffff;
-            font-variant-numeric: tabular-nums;
-            overflow-x: auto;
-            white-space: nowrap;
-            margin-top: 0.5rem;
-            text-shadow: 0 0 40px rgba(255, 255, 255, 0.08);
-            scrollbar-width: none;
-        }
-        .main-display::-webkit-scrollbar { display: none; }
-
-        /* Spacious desktop button grid */
-        .buttons-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 1.2rem;
-            flex: 1;
-            max-height: 60%;
-        }
-
-        button {
-            background: rgba(255, 255, 255, 0.01);
-            color: #cbd5e1;
-            border: 1px solid var(--border-color);
-            border-radius: 24px;
-            font-size: 1.5rem;
-            font-weight: 300;
-            cursor: pointer;
-            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
-
-        button:hover {
-            background: rgba(255, 255, 255, 0.04);
-            border-color: rgba(255, 255, 255, 0.15);
-            color: #ffffff;
-            transform: translateY(-2px);
-            box-shadow: 0 10px 20px rgba(0,0,0,0.4);
-        }
-
-        button:active {
-            transform: translateY(1px);
-        }
-
-        /* Operatoren (+, -, *, /) */
-        button.operator {
-            background: rgba(167, 139, 250, 0.02);
-            border-color: rgba(167, 139, 250, 0.1);
-            color: var(--accent-color);
-            font-size: 1.7rem;
-        }
-
-        button.operator:hover {
-            background: rgba(167, 139, 250, 0.08);
-            border-color: rgba(167, 139, 250, 0.3);
-            box-shadow: 0 0 30px var(--accent-glow);
-        }
-
-        /* Clear Button (C) */
-        button.clear {
-            color: #f87171;
-            background: rgba(239, 68, 68, 0.01);
-            border-color: rgba(239, 68, 68, 0.08);
-        }
-        button.clear:hover {
-            background: rgba(239, 68, 68, 0.06);
-            border-color: rgba(239, 68, 68, 0.2);
-            box-shadow: 0 0 30px rgba(239, 68, 68, 0.1);
-        }
-
-        /* Ist-Gleich Button (=) */
-        button.equals {
-            grid-column: span 2;
-            background: linear-gradient(135deg, rgba(167, 139, 250, 0.1) 0%, rgba(139, 92, 246, 0.1) 100%);
-            border-color: rgba(167, 139, 250, 0.3);
-            color: #ffffff;
-            font-weight: 500;
-        }
-        button.equals:hover {
-            background: linear-gradient(135deg, rgba(167, 139, 250, 0.2) 0%, rgba(139, 92, 246, 0.2) 100%);
-            border-color: rgba(167, 139, 250, 0.5);
-            box-shadow: 0 0 40px rgba(167, 139, 250, 0.2);
-        }
-
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(-10px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        /* Custom scrollbar for the history panel */
-        .history-log::-webkit-scrollbar { width: 4px; }
-        .history-log::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 2px; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calculator | Utility Hub</title>
+  <link rel="stylesheet" href="../../src/shared/styles/theme.css">
+  <link rel="stylesheet" href="../../src/shared/styles/base.css">
+  <link rel="stylesheet" href="../../src/shared/styles/components.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <main class="glass-panel workspace">
+    <aside class="history-panel">
+      <div class="history-header">
+        <h2 class="history-title">History</h2>
+        <button type="button" id="clearHistoryBtn" class="clear-history-btn" title="Clear history">Clear</button>
+      </div>
+      <div class="history-log" id="historyLog"></div>
+    </aside>
 
-    <div class="workspace">
-        <div class="history-panel">
-            <div class="history-title">History</div>
-            <div class="history-log" id="historyLog">
-                </div>
-        </div>
+    <section class="calc-panel" aria-label="Calculator">
+      <div class="display-section">
+        <div class="formula-preview" id="preview"></div>
+        <div class="main-display" id="display" aria-live="polite">0</div>
+      </div>
 
-        <div class="calc-panel">
-            <div class="display-section">
-                <div class="formula-preview" id="preview"></div>
-                <div class="main-display" id="display">0</div>
-            </div>
-            
-            <div class="buttons-grid">
-                <button class="clear" onclick="clearDisplay()">C</button>
-                <button class="operator" onclick="appendOperator('/')">÷</button>
-                <button class="operator" onclick="appendOperator('*')">×</button>
-                <button class="operator" onclick="appendOperator('-')">−</button>
-                
-                <button onclick="appendNumber('7')">7</button>
-                <button onclick="appendNumber('8')">8</button>
-                <button onclick="appendNumber('9')">9</button>
-                <button class="operator" onclick="appendOperator('+')">+</button>
-                
-                <button onclick="appendNumber('4')">4</button>
-                <button onclick="appendNumber('5')">5</button>
-                <button onclick="appendNumber('6')">6</button>
-                <button onclick="appendNumber('.')">.</button>
-                
-                <button onclick="appendNumber('1')">1</button>
-                <button onclick="appendNumber('2')">2</button>
-                <button onclick="appendNumber('3')">3</button>
-                <button onclick="appendNumber('0')">0</button>
-                
-                <button class="equals" style="grid-column: span 4;" onclick="calculate()">=</button>
-            </div>
-        </div>
-    </div>
+      <div class="buttons-grid" id="buttonsGrid">
+        <button type="button" class="calc-btn clear" data-action="clear">C</button>
+        <button type="button" class="calc-btn operator" data-operator="/">÷</button>
+        <button type="button" class="calc-btn operator" data-operator="*">×</button>
+        <button type="button" class="calc-btn operator" data-operator="-">−</button>
 
-    <script>
-        const display = document.getElementById('display');
-        const preview = document.getElementById('preview');
-        const historyLog = document.getElementById('historyLog');
-        
-        let currentInput = '0';
-        let isResultDisplayed = false;
+        <button type="button" class="calc-btn" data-number="7">7</button>
+        <button type="button" class="calc-btn" data-number="8">8</button>
+        <button type="button" class="calc-btn" data-number="9">9</button>
+        <button type="button" class="calc-btn operator" data-operator="+">+</button>
 
-        function appendNumber(num) {
-            if (currentInput === '0' && num !== '.' || isResultDisplayed) {
-                currentInput = num;
-                isResultDisplayed = false;
-            } else {
-                if (num === '.' && currentInput.split(/[\+\-\*\/]/).pop().includes('.')) return;
-                currentInput += num;
-            }
-            updateDisplay();
-        }
+        <button type="button" class="calc-btn" data-number="4">4</button>
+        <button type="button" class="calc-btn" data-number="5">5</button>
+        <button type="button" class="calc-btn" data-number="6">6</button>
+        <button type="button" class="calc-btn" data-number=".">.</button>
 
-        function appendOperator(op) {
-            if (isResultDisplayed) isResultDisplayed = false;
-            
-            const lastChar = currentInput.slice(-1);
-            if (['+', '-', '*', '/'].includes(lastChar)) {
-                currentInput = currentInput.slice(0, -1) + op;
-            } else {
-                currentInput += op;
-            }
-            updateDisplay();
-        }
+        <button type="button" class="calc-btn" data-number="1">1</button>
+        <button type="button" class="calc-btn" data-number="2">2</button>
+        <button type="button" class="calc-btn" data-number="3">3</button>
+        <button type="button" class="calc-btn" data-number="0">0</button>
 
-        function clearDisplay() {
-            currentInput = '0';
-            preview.textContent = '';
-            updateDisplay();
-        }
+        <button type="button" class="calc-btn equals" data-action="calculate">=</button>
+      </div>
+    </section>
+  </main>
 
-        // Evaluate arithmetic without executing dynamically generated JavaScript.
-        function evaluateExpression(expression) {
-            const tokens = expression.match(/\d+(?:\.\d*)?|\.\d+|[()+\-*/]/g) || [];
-            if (tokens.join('') !== expression.replace(/\s+/g, '') || tokens.length === 0) {
-                throw new Error('Invalid expression');
-            }
-
-            let index = 0;
-            function parsePrimary() {
-                const token = tokens[index++];
-                if (token === '+') return parsePrimary();
-                if (token === '-') return -parsePrimary();
-                if (token === '(') {
-                    const value = parseExpression();
-                    if (tokens[index++] !== ')') throw new Error('Missing closing parenthesis');
-                    return value;
-                }
-                if (token === undefined || !/^\d+(?:\.\d*)?$|^\.\d+$/.test(token)) {
-                    throw new Error('Expected a number');
-                }
-                return Number(token);
-            }
-            function parseTerm() {
-                let value = parsePrimary();
-                while (tokens[index] === '*' || tokens[index] === '/') {
-                    const operator = tokens[index++];
-                    const right = parsePrimary();
-                    if (operator === '/' && right === 0) throw new Error('Division by zero');
-                    value = operator === '*' ? value * right : value / right;
-                }
-                return value;
-            }
-            function parseExpression() {
-                let value = parseTerm();
-                while (tokens[index] === '+' || tokens[index] === '-') {
-                    const operator = tokens[index++];
-                    const right = parseTerm();
-                    value = operator === '+' ? value + right : value - right;
-                }
-                return value;
-            }
-
-            const result = parseExpression();
-            if (index !== tokens.length || !Number.isFinite(result)) throw new Error('Invalid result');
-            return result;
-        }
-
-        function calculate() {
-            try {
-                const rawExpression = currentInput;
-                let result = evaluateExpression(rawExpression);
-                if (!Number.isInteger(result)) result = Number(result.toFixed(8));
-
-                const formattedExpr = rawExpression
-                    .replace(/\*/g, ' × ')
-                    .replace(/\//g, ' ÷ ')
-                    .replace(/\+/g, ' + ')
-                    .replace(/\-/g, ' − ');
-
-                addHistoryItem(formattedExpr, result);
-                preview.textContent = formattedExpr + ' =';
-                currentInput = result.toString();
-                isResultDisplayed = true;
-            } catch (error) {
-                currentInput = 'Error';
-                isResultDisplayed = true;
-            }
-            updateDisplay();
-        }
-
-        function updateDisplay() {
-            display.textContent = currentInput
-                .replace(/\*/g, ' × ')
-                .replace(/\//g, ' ÷ ')
-                .replace(/\+/g, ' + ')
-                .replace(/\-/g, ' − ');
-        }
-
-        function addHistoryItem(expr, res) {
-            const item = document.createElement('div');
-            item.className = 'history-item';
-            const expression = document.createElement('div');
-            expression.className = 'history-expr';
-            expression.textContent = expr;
-            const result = document.createElement('div');
-            result.className = 'history-res';
-            result.textContent = String(res);
-            item.append(expression, result);
-            historyLog.insertBefore(item, historyLog.firstChild);
-        }
-    </script>
+  <script type="module" src="script.js"></script>
 </body>
 </html>

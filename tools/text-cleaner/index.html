@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Text Cleaner | Utility Hub</title>
+  <link rel="stylesheet" href="../../src/shared/styles/theme.css">
+  <link rel="stylesheet" href="../../src/shared/styles/base.css">
+  <link rel="stylesheet" href="../../src/shared/styles/components.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="glass-panel container">
+    <h1 class="page-title">Text Cleaner</h1>
+    <p class="subtitle">Paste your text and clean it up with a single click.</p>
+
+    <textarea
+      id="textInput"
+      class="textarea"
+      placeholder="Paste your text here..."
+      aria-label="Text to clean"
+    ></textarea>
+
+    <div class="button-grid">
+      <button type="button" class="btn" data-action="remove-line-breaks">Remove line breaks</button>
+      <button type="button" class="btn" data-action="remove-spaces">Remove extra spaces</button>
+      <button type="button" class="btn" data-action="uppercase">UPPERCASE</button>
+      <button type="button" class="btn" data-action="lowercase">lowercase</button>
+      <button type="button" class="btn" data-action="strip-html">Remove HTML tags</button>
+      <button type="button" class="btn btn-danger" data-action="clear">Clear text</button>
+      <button type="button" class="btn btn-primary action-copy" data-action="copy">Copy text</button>
+    </div>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

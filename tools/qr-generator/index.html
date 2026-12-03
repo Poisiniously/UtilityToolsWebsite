@@ -1,272 +1,44 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>QR Code Generator</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <style>
-        :root {
-            --bg-main: #0c0812;
-            --bg-panel: #180e25;
-            --border-color: #26163a;
-            --text-main: #f3effa;
-            --text-muted: #6e568b;
-            --accent-pink: #d61c59;
-            --accent-hover: #fa2a73;
-            --btn-dark: #1f1230;
-            --btn-dark-border: #361f54;
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-
-        body {
-            background: var(--bg-main);
-            color: var(--text-main);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-        }
-
-        .app {
-            width: 100%;
-            max-width: 600px;
-            background: var(--bg-panel);
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            padding: 30px;
-            box-shadow: 0 8px 32px rgba(0,0,0,.5);
-        }
-
-        h2 {
-            text-align: center;
-            font-size: 1.8rem;
-            margin-bottom: 8px;
-        }
-
-        .subtitle {
-            text-align: center;
-            color: var(--text-muted);
-            margin-bottom: 25px;
-            font-size: 0.95rem;
-        }
-
-        .preview {
-            width: 100%;
-            min-height: 320px;
-            padding: 30px;
-            margin-bottom: 25px;
-            border: 2px dashed var(--btn-dark-border);
-            border-radius: 8px;
-            background: #08050c;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-direction: column;
-            transition: .25s;
-        }
-
-        .preview:hover {
-            border-color: var(--accent-pink);
-            background: #120a1c;
-        }
-
-        .empty-state {
-            color: var(--text-muted);
-            font-size: 0.95rem;
-            text-align: center;
-        }
-
-        #qrcode {
-            background: white;
-            padding: 18px;
-            border-radius: 12px;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
-            transition: transform 0.3s ease;
-            display: inline-block;
-        }
-
-        .preview:hover #qrcode {
-            transform: scale(1.02);
-        }
-
-        .input-group {
-            margin-bottom: 20px;
-        }
-
-        label {
-            display: block;
-            margin-bottom: 8px;
-            color: var(--text-muted);
-            font-size: 0.9rem;
-            font-weight: bold;
-        }
-
-        textarea {
-            width: 100%;
-            height: 120px;
-            padding: 14px;
-            background: #08050c;
-            color: var(--text-main);
-            border: 1px solid var(--btn-dark-border);
-            border-radius: 8px;
-            font-size: .95rem;
-            resize: none;
-            transition: .25s;
-        }
-
-        textarea:focus {
-            outline: none;
-            border-color: var(--accent-pink);
-        }
-
-        .controls {
-            display: flex;
-            gap: 15px;
-            margin-top: 10px;
-        }
-
-        button {
-            width: 100%;
-            padding: 12px;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: .95rem;
-            font-weight: bold;
-            transition: .2s;
-            border: none;
-        }
-
-        .btn-clear {
-            background: var(--btn-dark);
-            color: var(--text-main);
-            border: 1px solid var(--btn-dark-border);
-        }
-
-        .btn-clear:hover {
-            background: var(--border-color);
-            border-color: var(--text-muted);
-        }
-
-        .btn-download {
-            background: var(--accent-pink);
-            color: white;
-        }
-
-        .btn-download:hover:not(:disabled) {
-            background: var(--accent-hover);
-            box-shadow: 0 0 12px rgba(214,28,89,.4);
-        }
-
-        .btn-download:disabled {
-            background: #2a1123;
-            color: #553444;
-            cursor: not-allowed;
-            box-shadow: none;
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QR Code Generator | Utility Hub</title>
+  <link rel="stylesheet" href="../../src/shared/styles/theme.css">
+  <link rel="stylesheet" href="../../src/shared/styles/base.css">
+  <link rel="stylesheet" href="../../src/shared/styles/components.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body>
-    <div class="app">
-        <h2>QR Code Generator</h2>
-        <p class="subtitle">The QR code is generated as you type.</p>
+  <main class="glass-panel app">
+    <h1 class="page-title">QR Code Generator</h1>
+    <p class="subtitle">The QR code is generated as you type.</p>
 
-        <div class="preview">
-            <div id="qrcode-container">
-                <div id="qrcode"></div>
-            </div>
-            <div id="empty" class="empty-state">
-                Your QR code will appear here
-            </div>
-        </div>
-
-        <div class="input-group">
-            <label for="text">Text or URL</label>
-            <textarea id="text" placeholder="Enter the text or URL to encode as a QR code..."></textarea>
-        </div>
-
-        <div class="controls">
-            <button onclick="clearInput()" class="btn-clear">Clear</button>
-            <button onclick="downloadQR()" class="btn-download" id="downloadBtn" disabled>Download as PNG</button>
-        </div>
+    <div class="preview">
+      <div id="qrcodeContainer" hidden>
+        <div id="qrcode"></div>
+      </div>
+      <div id="emptyState" class="empty-state">
+        Your QR code will appear here
+      </div>
     </div>
 
-    <script>
-        let qrcodeInstance = null;
-        let currentText = '';
-        
-        const textarea = document.getElementById('text');
-        const downloadBtn = document.getElementById('downloadBtn');
-        const emptyState = document.getElementById('empty');
-        const qrcodeContainer = document.getElementById('qrcode-container');
-        
-        function generateQR(text) {
-            if (!text || text.trim() === '') {
-                emptyState.style.display = 'block';
-                qrcodeContainer.style.display = 'none';
-                downloadBtn.disabled = true;
-                return;
-            }
-            
-            emptyState.style.display = 'none';
-            qrcodeContainer.style.display = 'block';
-            
-            const qrDiv = document.getElementById('qrcode');
-            qrDiv.innerHTML = '';
-            
-            qrcodeInstance = new QRCode(qrDiv, {
-                text: text,
-                width: 240,
-                height: 240,
-                colorDark: "#000000",
-                colorLight: "#ffffff",
-                correctLevel: QRCode.CorrectLevel.H
-            });
-            
-            currentText = text;
-            downloadBtn.disabled = false;
-        }
-        
-        // Live Update mit Debounce
-        let timeout = null;
-        textarea.addEventListener('input', () => {
-            clearTimeout(timeout);
-            timeout = setTimeout(() => {
-                generateQR(textarea.value.trim());
-            }, 250);
-        });
-        
-        function downloadQR() {
-            if (!currentText) return;
-            
-            const canvas = document.querySelector('#qrcode canvas');
-            if (!canvas) return;
-            
-            const link = document.createElement('a');
-            link.download = 'qrcode.png';
-            link.href = canvas.toDataURL('image/png', 1.0);
-            link.click();
-        }
-        
-        function clearInput() {
-            textarea.value = '';
-            generateQR('');
-            textarea.focus();
-        }
-        
-        // Initialzustand
-        window.onload = () => {
-            emptyState.style.display = 'block';
-            qrcodeContainer.style.display = 'none';
-        };
-    </script>
+    <div class="input-group">
+      <label for="textInput">Text or URL</label>
+      <textarea
+        id="textInput"
+        class="textarea"
+        placeholder="Enter the text or URL to encode as a QR code..."
+      ></textarea>
+    </div>
+
+    <div class="controls">
+      <button type="button" id="clearBtn" class="btn">Clear</button>
+      <button type="button" id="downloadBtn" class="btn btn-primary" disabled>Download as PNG</button>
+    </div>
+  </main>
+
+  <script type="module" src="script.js"></script>
 </body>
-</html>
 </html>

@@ -15,7 +15,7 @@
     "title": "Text Cleaner",
     "desc": "Simple text formatting",
     "imageText": "TEXT",
-    "url": "tools/textcleaner/index.html"
+    "url": "tools/text-cleaner/index.html"
   },
   {
     "id": "conv",
@@ -64,16 +64,16 @@
   },
   {
     "id": "uc",
-    "name": "Convert Units",
+    "name": "convert units",
     "category": "math",
     "title": "Unit Converter",
-    "desc": "Convert Units",
+    "desc": "Convert units across categories",
     "imageText": "UNIT",
-    "url": "tools/unitconverter/index.html"
+    "url": "tools/unit-converter/index.html"
   },
   {
     "id": "dr",
-    "name": "Dino Runner",
+    "name": "dino runner",
     "category": "game",
     "title": "Dino Runner",
     "desc": "RAAAAR",

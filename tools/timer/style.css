@@ -1,0 +1,144 @@
+body {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+}
+
+.app {
+  width: 100%;
+  max-width: 600px;
+  border-radius: var(--radius-xl);
+  padding: 36px 30px;
+  text-align: center;
+  user-select: none;
+}
+
+h1 {
+  font-size: 1.8rem;
+  margin-bottom: 8px;
+}
+
+.subtitle {
+  color: var(--text-secondary);
+  margin-bottom: 26px;
+  font-size: 0.95rem;
+}
+
+.timer-box {
+  font-size: clamp(3rem, 11vw, 5.2rem);
+  font-weight: 300;
+  margin-bottom: 28px;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.32);
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 24px 12px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  transition: border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.timer-box:hover {
+  border-color: rgba(0, 240, 255, 0.35);
+}
+
+.time-inputs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.time-inputs[hidden],
+.time-display[hidden] {
+  display: none;
+}
+
+.timer-box input {
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: inherit;
+  font-weight: 300;
+  width: 2.1ch;
+  text-align: center;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-box input::placeholder {
+  color: var(--text-secondary);
+  opacity: 0.35;
+}
+
+/* Hide browser number spinners */
+.timer-box input::-webkit-outer-spin-button,
+.timer-box input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.timer-box input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.colon {
+  color: var(--secondary);
+  opacity: 0.7;
+}
+
+.time-display {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -1px;
+  width: 100%;
+}
+
+.controls {
+  display: flex;
+  gap: 14px;
+}
+
+.controls .btn {
+  flex: 1;
+  padding: 14px;
+}
+
+.controls .btn[hidden] {
+  display: none;
+}
+
+.btn.running {
+  background: rgba(255, 59, 92, 0.16);
+  border-color: rgba(255, 59, 92, 0.5);
+  color: #ff6b81;
+}
+
+.btn.running:hover {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(255, 59, 92, 0.35);
+}
+
+@keyframes alarm-pulse {
+  0%,
+  100% {
+    border-color: var(--primary);
+    box-shadow: 0 0 14px rgba(255, 0, 127, 0.25);
+    color: var(--text);
+  }
+  50% {
+    border-color: var(--secondary);
+    box-shadow: 0 0 28px rgba(255, 0, 127, 0.55);
+    color: var(--primary);
+  }
+}
+
+.timer-box.alarm {
+  animation: alarm-pulse 1.5s infinite ease-in-out;
+  background: rgba(255, 0, 127, 0.08);
+  border-style: solid;
+}
