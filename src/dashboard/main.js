@@ -2,11 +2,12 @@ import { $ } from '../shared/js/dom.js';
 import { getJSON, setJSON } from '../shared/js/storage.js';
 import { createToolModal } from './modal.js';
 
-const FAVORITES_KEY = 'utilityHubFavs';
+const FAVORITES_KEY = 'utilityToolsFavs';
+const LEGACY_FAVORITES_KEY = 'utilityHubFavs';
 
 const state = {
   tools: [],
-  favorites: getJSON(FAVORITES_KEY, []),
+  favorites: getJSON(FAVORITES_KEY, null) ?? getJSON(LEGACY_FAVORITES_KEY, []),
   showFavoritesOnly: false,
   activeCategory: 'all',
 };
