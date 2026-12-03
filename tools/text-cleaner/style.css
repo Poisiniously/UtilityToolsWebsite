@@ -1,47 +1,56 @@
 body {
-  padding: 20px;
+  height: 100dvh;
+  padding: clamp(10px, 2vmin, 24px);
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow: hidden;
 }
 
 .container {
   width: 100%;
-  max-width: 700px;
-  padding: 32px;
+  max-width: 720px;
+  max-height: min(100%, 660px);
+  height: 100%;
+  padding: clamp(18px, 3vmin, 30px);
   border-radius: var(--radius-xl);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
 }
 
 h1 {
-  font-size: 1.8rem;
-  margin-bottom: 8px;
+  font-size: clamp(1.4rem, 3vmin, 1.8rem);
+  margin-bottom: 4px;
 }
 
 .subtitle {
   text-align: center;
   color: var(--text-secondary);
-  margin-bottom: 24px;
-  font-size: 0.95rem;
+  margin-bottom: clamp(14px, 2vmin, 22px);
+  font-size: 0.92rem;
 }
 
 #textInput {
-  height: 220px;
+  flex: 1;
+  min-height: 110px;
   font-family: var(--font-mono);
   font-size: 0.95rem;
-  resize: vertical;
+  resize: none;
   background: rgba(0, 0, 0, 0.3);
 }
 
 .button-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 10px;
-  margin-top: 20px;
+  margin-top: clamp(12px, 2vmin, 18px);
+  flex-shrink: 0;
 }
 
 .action-copy {
   grid-column: 1 / -1;
-  margin-top: 6px;
-  padding: 13px;
+  margin-top: 4px;
+  padding: 12px;
   font-size: 1rem;
 }

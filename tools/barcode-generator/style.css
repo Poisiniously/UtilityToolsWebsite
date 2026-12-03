@@ -1,32 +1,36 @@
 body {
-  padding: 20px;
+  height: 100dvh;
+  padding: clamp(10px, 2vmin, 24px);
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow: hidden;
 }
 
 .card {
   width: 100%;
-  max-width: 600px;
+  max-width: 640px;
+  max-height: 100%;
   border-radius: var(--radius-xl);
-  padding: 36px;
+  padding: clamp(20px, 3.5vmin, 36px);
   text-align: center;
+  overflow-y: auto;
 }
 
 .title {
-  font-size: 1.6rem;
-  margin-bottom: 22px;
+  font-size: clamp(1.35rem, 3vmin, 1.65rem);
+  margin-bottom: clamp(14px, 2.2vmin, 22px);
 }
 
 #barcodeInput {
-  padding: 15px 16px;
+  padding: 14px 16px;
   font-size: 1.05rem;
 }
 
 .barcode-container {
-  margin-top: 26px;
+  margin-top: clamp(16px, 2.5vmin, 24px);
   background: #ffffff;
-  padding: 20px;
+  padding: clamp(12px, 2vmin, 20px);
   border-radius: var(--radius-md);
   display: inline-flex;
   justify-content: center;
@@ -34,6 +38,12 @@ body {
   max-width: 100%;
   overflow-x: auto;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+#barcode {
+  max-width: 100%;
+  height: auto;
+  display: block;
 }
 
 .error-msg {
@@ -45,5 +55,5 @@ body {
 .hint {
   font-size: 0.9rem;
   color: var(--text-secondary);
-  margin-top: 16px;
+  margin-top: 14px;
 }

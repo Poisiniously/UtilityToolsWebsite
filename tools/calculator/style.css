@@ -1,24 +1,26 @@
 body {
+  height: 100dvh;
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 28px;
+  padding: clamp(10px, 2vmin, 24px);
+  overflow: hidden;
 }
 
 .workspace {
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: minmax(220px, 300px) 1fr;
   width: 100%;
   max-width: 1180px;
-  min-height: 620px;
-  height: min(82vh, 760px);
+  height: 100%;
+  max-height: min(100%, 740px);
   border-radius: var(--radius-xl);
   overflow: hidden;
 }
 
 .history-panel {
   border-right: 1px solid var(--border);
-  padding: 28px 24px;
+  padding: clamp(14px, 2.2vmin, 24px);
   display: flex;
   flex-direction: column;
   background: rgba(0, 0, 0, 0.22);
@@ -29,11 +31,12 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  margin-bottom: 14px;
+  flex-shrink: 0;
 }
 
 .history-title {
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   text-transform: uppercase;
   letter-spacing: 2px;
   color: var(--text-secondary);
@@ -58,10 +61,11 @@ body {
 
 .history-log {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
   padding-right: 6px;
 }
 
@@ -83,50 +87,52 @@ body {
 
 .history-expr {
   color: var(--text-secondary);
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   margin-bottom: 2px;
 }
 
 .history-res {
   color: var(--secondary);
-  font-size: 1.35rem;
+  font-size: 1.25rem;
   font-weight: 600;
 }
 
 .calc-panel {
   display: flex;
   flex-direction: column;
-  padding: 36px;
-  justify-content: space-between;
+  padding: clamp(16px, 2.8vmin, 32px);
+  gap: clamp(12px, 2vmin, 20px);
   min-width: 0;
+  min-height: 0;
 }
 
 .display-section {
   text-align: right;
-  margin-bottom: 24px;
-  padding: 18px 22px;
+  padding: clamp(12px, 2vmin, 18px) clamp(14px, 2.2vmin, 22px);
   border-radius: var(--radius-lg);
   background: rgba(0, 0, 0, 0.28);
   border: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .formula-preview {
   color: var(--text-secondary);
-  font-size: 1.25rem;
-  min-height: 1.8rem;
+  font-size: clamp(0.95rem, 2vmin, 1.2rem);
+  min-height: 1.5rem;
   font-weight: 400;
   letter-spacing: 0.5px;
 }
 
 .main-display {
-  font-size: clamp(2.8rem, 5vw, 4.8rem);
+  font-size: clamp(2.1rem, min(6vw, 7vh), 4.4rem);
   font-weight: 300;
   letter-spacing: -1.5px;
   color: var(--text);
   font-variant-numeric: tabular-nums;
   overflow-x: auto;
   white-space: nowrap;
-  margin-top: 4px;
+  margin-top: 2px;
+  line-height: 1.15;
   scrollbar-width: none;
 }
 
@@ -137,8 +143,10 @@ body {
 .buttons-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: clamp(8px, 1.4vmin, 14px);
   flex: 1;
+  min-height: 0;
 }
 
 .calc-btn {
@@ -146,13 +154,14 @@ body {
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  font-size: 1.5rem;
+  font-size: clamp(1.15rem, 2.4vmin, 1.5rem);
   font-weight: 400;
   cursor: pointer;
   transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
   display: flex;
   justify-content: center;
   align-items: center;
+  min-height: 0;
 }
 
 .calc-btn:hover {
@@ -170,7 +179,7 @@ body {
   background: rgba(0, 240, 255, 0.08);
   border-color: rgba(0, 240, 255, 0.22);
   color: var(--secondary);
-  font-size: 1.7rem;
+  font-size: clamp(1.3rem, 2.8vmin, 1.7rem);
 }
 
 .calc-btn.operator:hover {
@@ -215,30 +224,20 @@ body {
   }
 }
 
-@media (max-width: 820px) {
-  body {
-    padding: 14px;
-  }
-
+@media (max-width: 760px) {
   .workspace {
     grid-template-columns: 1fr;
-    height: auto;
-    min-height: 0;
+    grid-template-rows: 1fr minmax(110px, 28%);
+    max-height: 100%;
   }
 
   .history-panel {
     order: 2;
     border-right: none;
     border-top: 1px solid var(--border);
-    max-height: 220px;
   }
 
   .calc-panel {
     order: 1;
-    padding: 22px;
-  }
-
-  .calc-btn {
-    min-height: 56px;
   }
 }

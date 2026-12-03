@@ -230,6 +230,7 @@ body.modal-open {
   -webkit-backdrop-filter: blur(20px);
   justify-content: center;
   align-items: center;
+  padding: 56px 20px 20px;
   z-index: 1000;
 }
 
@@ -237,14 +238,29 @@ body.modal-open {
   display: flex;
 }
 
+.popup.fullscreen-mode {
+  padding: 0;
+}
+
 .popup-controls {
   position: absolute;
-  top: 20px;
-  right: 30px;
+  top: 12px;
+  right: 24px;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   z-index: 1010;
+}
+
+.popup.fullscreen-mode .popup-controls {
+  top: 14px;
+  right: 18px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(13, 7, 20, 0.78);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .control-btn {
@@ -276,9 +292,8 @@ body.modal-open {
 }
 
 .popup iframe {
-  width: 90%;
-  height: 85%;
-  max-width: 1400px;
+  width: min(94vw, 1360px);
+  height: 100%;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--background);
@@ -333,6 +348,10 @@ body.modal-open {
   .filter-btn {
     width: 100%;
     max-width: 100%;
+  }
+
+  .popup {
+    padding: 52px 0 0;
   }
 
   .popup iframe {

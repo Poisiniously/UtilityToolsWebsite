@@ -1,39 +1,43 @@
 body {
+  height: 100dvh;
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 20px;
+  padding: clamp(10px, 2vmin, 24px);
+  overflow: hidden;
 }
 
 .app {
   width: 100%;
   max-width: 600px;
+  max-height: 100%;
   border-radius: var(--radius-xl);
-  padding: 36px 30px;
+  padding: clamp(20px, 3.5vmin, 34px) clamp(18px, 3vmin, 30px);
   text-align: center;
   user-select: none;
+  overflow-y: auto;
 }
 
 h1 {
-  font-size: 1.8rem;
-  margin-bottom: 8px;
+  font-size: clamp(1.4rem, 3vmin, 1.8rem);
+  margin-bottom: 6px;
 }
 
 .subtitle {
   color: var(--text-secondary);
-  margin-bottom: 26px;
-  font-size: 0.95rem;
+  margin-bottom: clamp(16px, 2.5vmin, 24px);
+  font-size: 0.92rem;
 }
 
 .timer-box {
-  font-size: clamp(3rem, 11vw, 5.2rem);
+  font-size: clamp(2.4rem, min(10vw, 14vh), 4.8rem);
   font-weight: 300;
-  margin-bottom: 28px;
+  margin-bottom: clamp(16px, 2.8vmin, 26px);
   color: var(--text);
   background: rgba(0, 0, 0, 0.32);
   border: 2px dashed var(--border-strong);
   border-radius: var(--radius-lg);
-  padding: 24px 12px;
+  padding: clamp(14px, 3vh, 24px) 12px;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -103,7 +107,7 @@ h1 {
 
 .controls .btn {
   flex: 1;
-  padding: 14px;
+  padding: 13px;
 }
 
 .controls .btn[hidden] {

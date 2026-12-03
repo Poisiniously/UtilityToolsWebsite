@@ -1,34 +1,40 @@
 body {
+  height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: clamp(10px, 2vmin, 24px);
+  overflow: hidden;
 }
 
 .app {
   width: 100%;
   max-width: 600px;
+  max-height: 100%;
   border-radius: var(--radius-xl);
-  padding: 32px;
+  padding: clamp(18px, 3vmin, 30px);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
 }
 
 h1 {
-  font-size: 1.8rem;
-  margin-bottom: 8px;
+  font-size: clamp(1.4rem, 3vmin, 1.8rem);
+  margin-bottom: 4px;
 }
 
 .subtitle {
   text-align: center;
   color: var(--text-secondary);
-  margin-bottom: 24px;
-  font-size: 0.95rem;
+  margin-bottom: clamp(12px, 2vmin, 20px);
+  font-size: 0.92rem;
 }
 
 .preview {
   width: 100%;
-  min-height: 300px;
-  padding: 28px;
-  margin-bottom: 24px;
+  min-height: clamp(160px, 32vh, 250px);
+  padding: clamp(14px, 2.2vmin, 22px);
+  margin-bottom: clamp(12px, 2vmin, 20px);
   border: 2px dashed var(--border-strong);
   border-radius: var(--radius-lg);
   background: rgba(0, 0, 0, 0.3);
@@ -37,6 +43,7 @@ h1 {
   justify-content: center;
   flex-direction: column;
   transition: border-color 0.25s ease, background 0.25s ease;
+  flex-shrink: 1;
 }
 
 .preview:hover {
@@ -52,11 +59,21 @@ h1 {
 
 #qrcode {
   background: #ffffff;
-  padding: 18px;
+  padding: clamp(10px, 1.8vmin, 16px);
   border-radius: var(--radius-md);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   transition: transform 0.25s ease;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#qrcode canvas,
+#qrcode img {
+  max-width: min(220px, 40vh);
+  max-height: min(220px, 40vh);
+  width: auto !important;
+  height: auto !important;
 }
 
 .preview:hover #qrcode {
@@ -64,19 +81,19 @@ h1 {
 }
 
 .input-group {
-  margin-bottom: 20px;
+  margin-bottom: clamp(12px, 2vmin, 18px);
 }
 
 label {
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   color: var(--text-secondary);
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   font-weight: 600;
 }
 
 #textInput {
-  height: 110px;
+  height: clamp(68px, 13vh, 104px);
   resize: none;
   background: rgba(0, 0, 0, 0.3);
 }
@@ -84,5 +101,5 @@ label {
 .controls {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 14px;
+  gap: 12px;
 }
