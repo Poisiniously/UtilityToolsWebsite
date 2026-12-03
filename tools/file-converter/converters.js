@@ -4,12 +4,12 @@
  */
 
 export const IMAGE_INPUT_FORMATS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'ico', 'avif'];
-export const IMAGE_OUTPUT_FORMATS = ['png', 'jpg', 'webp', 'bmp', 'ico'];
+export const IMAGE_OUTPUT_FORMATS = ['png', 'jpg', 'webp', 'bmp', 'ico', 'svg'];
 export const HEIC_FORMATS = ['heic', 'heif'];
 
 export function getSupportedTargets(ext) {
   if (HEIC_FORMATS.includes(ext)) {
-    return ['jpg', 'png', 'webp', 'bmp', 'ico'];
+    return ['jpg', 'png', 'webp', 'bmp', 'ico', 'svg'];
   }
   if (ext === 'svg') {
     return ['png', 'jpg', 'webp', 'bmp', 'ico', 'txt'];

@@ -105,6 +105,37 @@ export async function encodeIco(sourceCanvas) {
   return encodeIcoFromPngBytes(pngBytes, width, height);
 }
 
+const SVG_TRACE_PRESETS = {
+  balanced: { ltres: 1, qtres: 1, pathomit: 8, numberofcolors: 16, colorsampling: 2, viewbox: true },
+  detailed: { ltres: 0.5, qtres: 0.5, pathomit: 4, numberofcolors: 32, colorsampling: 2, viewbox: true },
+  logo: { ltres: 1, qtres: 1, pathomit: 12, numberofcolors: 8, colorsampling: 2, blurradius: 1, viewbox: true },
+  bw: { ltres: 1, qtres: 1, pathomit: 8, numberofcolors: 2, colorsampling: 0, pal: [{ r: 0, g: 0, b: 0, a: 255 }, { r: 255, g: 255, b: 255, a: 255 }], viewbox: true },
+};
+
+export function encodeSvgTrace(sourceCanvas, preset = 'balanced') {
+  if (typeof window.ImageTracer === 'undefined') {
+    throw new Error('SVG vector tracing library failed to load.');
+  }
+
+  // Cap dimensions so tracing stays fast on large photos while preserving aspect ratio
+  const maxDim = 1000;
+  const scale = Math.min(1, maxDim / Math.max(sourceCanvas.width, sourceCanvas.height));
+  const width = Math.max(1, Math.round(sourceCanvas.width * scale));
+  const height = Math.max(1, Math.round(sourceCanvas.height * scale));
+
+  const traceCanvas = document.createElement('canvas');
+  traceCanvas.width = width;
+  traceCanvas.height = height;
+  const ctx = traceCanvas.getContext('2d');
+  ctx.drawImage(sourceCanvas, 0, 0, width, height);
+
+  const imageData = ctx.getImageData(0, 0, width, height);
+  const options = SVG_TRACE_PRESETS[preset] || SVG_TRACE_PRESETS.balanced;
+  const svgString = window.ImageTracer.imagedataToSVG(imageData, options);
+
+  return new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+}
+
 /**
  * Sanitize user-supplied SVG and extract natural dimensions (respecting viewBox).
  */

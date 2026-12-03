@@ -1,6 +1,6 @@
 import { $, downloadBlob } from '../../src/shared/js/dom.js';
 import { showToast } from '../../src/shared/js/toast.js';
-import { encodeBmp, encodeIco, sanitizeSvg } from './encoders.js';
+import { encodeBmp, encodeIco, encodeSvgTrace, sanitizeSvg } from './encoders.js';
 import {
   HEIC_FORMATS,
   IMAGE_INPUT_FORMATS,
@@ -32,6 +32,8 @@ const format = $('#format');
 const qualityField = $('#qualityField');
 const qualityRange = $('#qualityRange');
 const qualityValue = $('#qualityValue');
+const svgPresetField = $('#svgPresetField');
+const svgPreset = $('#svgPreset');
 const convertBtn = $('#convertBtn');
 const downloadBtn = $('#downloadBtn');
 
@@ -53,10 +55,15 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function syncQualityVisibility() {
+function syncOptionFields() {
+  const ext = currentFile ? getExtension(currentFile.name) : '';
+  const isImageSource = IMAGE_INPUT_FORMATS.includes(ext) || HEIC_FORMATS.includes(ext);
   const showQuality = LOSSY_TARGETS.includes(format.value);
+  const showSvgPreset = isImageSource && format.value === 'svg';
+
   qualityField.hidden = !showQuality;
-  optionsRow.classList.toggle('has-quality', showQuality);
+  svgPresetField.hidden = !showSvgPreset;
+  optionsRow.classList.toggle('has-quality', showQuality || showSvgPreset);
 }
 
 function registerFile(file) {
@@ -83,6 +90,7 @@ function registerFile(file) {
   if (targets.length === 0) {
     optionsRow.hidden = false;
     qualityField.hidden = true;
+    svgPresetField.hidden = true;
     optionsRow.classList.remove('has-quality');
     const option = document.createElement('option');
     option.value = '';
@@ -104,7 +112,7 @@ function registerFile(file) {
     format.appendChild(option);
   });
 
-  syncQualityVisibility();
+  syncOptionFields();
 }
 
 function loadImageFromBlob(blob) {
@@ -123,7 +131,7 @@ function loadImageFromBlob(blob) {
   });
 }
 
-async function encodeCanvasToTarget(canvas, target, quality) {
+async function encodeCanvasToTarget(canvas, target, quality, preset) {
   if (target === 'bmp') {
     const ctx = canvas.getContext('2d');
     return encodeBmp(ctx.getImageData(0, 0, canvas.width, canvas.height));
@@ -131,6 +139,10 @@ async function encodeCanvasToTarget(canvas, target, quality) {
 
   if (target === 'ico') {
     return encodeIco(canvas);
+  }
+
+  if (target === 'svg') {
+    return encodeSvgTrace(canvas, preset);
   }
 
   const mimeType = target === 'jpg' ? 'image/jpeg' : `image/${target}`;
@@ -152,7 +164,7 @@ async function encodeCanvasToTarget(canvas, target, quality) {
   return blob;
 }
 
-async function convertImageFile(sourceBlob, ext, target, quality) {
+async function convertImageFile(sourceBlob, ext, target, quality, preset) {
   let blobToLoad = sourceBlob;
   let explicitWidth = 0;
   let explicitHeight = 0;
@@ -177,15 +189,15 @@ async function convertImageFile(sourceBlob, ext, target, quality) {
   }
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-  return encodeCanvasToTarget(canvas, target, quality);
+  return encodeCanvasToTarget(canvas, target, quality, preset);
 }
 
-async function convertHeicFile(target, quality) {
+async function convertHeicFile(target, quality, preset) {
   if (typeof window.heic2any === 'undefined') {
     throw new Error('HEIC conversion library failed to load.');
   }
 
-  // Decode HEIC to PNG first for lossless piping into WebP/BMP/ICO, or directly to JPEG/PNG
+  // Decode HEIC to PNG first for lossless piping into WebP/BMP/ICO/SVG, or directly to JPEG/PNG
   const directMime = target === 'jpg' ? 'image/jpeg' : 'image/png';
   const result = await window.heic2any({
     blob: currentFile,
@@ -197,7 +209,7 @@ async function convertHeicFile(target, quality) {
   if (target === 'jpg' || target === 'png') {
     return decodedBlob;
   }
-  return convertImageFile(decodedBlob, 'png', target, quality);
+  return convertImageFile(decodedBlob, 'png', target, quality, preset);
 }
 
 async function convertDocumentFile(ext, target) {
@@ -389,7 +401,7 @@ fileInput.addEventListener('change', (event) => {
 format.addEventListener('change', () => {
   downloadBtn.hidden = true;
   currentBlob = null;
-  syncQualityVisibility();
+  syncOptionFields();
 });
 
 qualityRange.addEventListener('input', () => {
@@ -402,6 +414,7 @@ convertBtn.addEventListener('click', async () => {
   const extension = getExtension(currentFile.name);
   const target = format.value;
   const quality = Number(qualityRange.value) / 100;
+  const preset = svgPreset.value;
 
   convertBtn.textContent = 'Converting...';
   convertBtn.disabled = true;
@@ -409,14 +422,14 @@ convertBtn.addEventListener('click', async () => {
 
   try {
     if (HEIC_FORMATS.includes(extension)) {
-      currentBlob = await convertHeicFile(target, quality);
+      currentBlob = await convertHeicFile(target, quality, preset);
     } else if (extension === 'docx' || extension === 'odt') {
       currentBlob = await convertDocumentFile(extension, target);
     } else if (
       (IMAGE_INPUT_FORMATS.includes(extension) || extension === 'svg') &&
       IMAGE_OUTPUT_FORMATS.includes(target)
     ) {
-      currentBlob = await convertImageFile(currentFile, extension, target, quality);
+      currentBlob = await convertImageFile(currentFile, extension, target, quality, preset);
     } else {
       currentBlob = await convertTextDataFile(extension, target);
     }
