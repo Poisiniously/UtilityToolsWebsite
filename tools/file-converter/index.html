@@ -17,33 +17,35 @@
 </head>
 <body>
   <main class="glass-panel app">
-    <h1 class="page-title">Universal File Converter</h1>
-    <p class="subtitle">Real client-side conversion for images, documents, data, and markup.</p>
+    <header class="app-header">
+      <h1 class="page-title">Universal File Converter</h1>
+      <p class="subtitle">Real client-side single &amp; bulk conversion for images, documents, data, and markup.</p>
+    </header>
 
-    <div class="drop" id="drop" role="button" tabindex="0" aria-label="Drop file here or click to browse">
-      <span class="drop-title">Drop file here or click to browse</span>
-      <span class="drop-hint">Images (PNG, JPG, WebP, BMP, ICO, GIF, SVG, HEIC) · Docs (DOCX, ODT) · Data (CSV, TSV, JSON, YAML, XML) · Markup (MD, HTML, TXT)</span>
-      <input type="file" id="fileInput" accept="*/*" hidden>
+    <div class="drop" id="drop" role="button" tabindex="0" aria-label="Drop files here or click to browse">
+      <span class="drop-title">Drop files here or click to browse</span>
+      <span class="drop-hint">Supports multiple files · Images (PNG, JPG, WebP, BMP, ICO, GIF, SVG, HEIC) · Docs (DOCX, ODT) · Data (CSV, TSV, JSON, YAML, XML) · Markup (MD, HTML, TXT)</span>
+      <input type="file" id="fileInput" accept="*/*" multiple hidden>
     </div>
 
-    <div class="file" id="fileInfo" hidden>
-      <div class="file-name" id="fileName"></div>
-      <div class="file-size" id="fileSize"></div>
+    <div class="queue-bar" id="queueBar" hidden>
+      <span class="queue-count" id="queueCount">0 files</span>
+      <div class="queue-bar-actions">
+        <select id="globalFormat" class="select mini-select" aria-label="Set target format for all files"></select>
+        <button type="button" id="clearAllBtn" class="btn btn-danger mini-btn">Clear</button>
+      </div>
     </div>
+
+    <div class="file-list" id="fileList" hidden></div>
 
     <div class="options-row" id="optionsRow" hidden>
-      <div class="field">
-        <label for="format">Target Format</label>
-        <select id="format" class="select format-select" aria-label="Target format"></select>
-      </div>
-
       <div class="field" id="qualityField" hidden>
-        <label for="qualityRange">Quality: <span id="qualityValue">92%</span></label>
+        <label for="qualityRange">JPG / WebP Quality: <span id="qualityValue">92%</span></label>
         <input id="qualityRange" class="quality-range" type="range" min="40" max="100" value="92">
       </div>
 
       <div class="field" id="svgPresetField" hidden>
-        <label for="svgPreset">Vector Style</label>
+        <label for="svgPreset">SVG Vector Style</label>
         <select id="svgPreset" class="select format-select" aria-label="SVG vector style">
           <option value="balanced" selected>Balanced (16 colors)</option>
           <option value="detailed">Detailed (32 colors)</option>
@@ -53,8 +55,10 @@
       </div>
     </div>
 
-    <button type="button" id="convertBtn" class="btn convert-btn" disabled>Convert File</button>
-    <button type="button" id="downloadBtn" class="btn btn-primary download-btn" hidden>Download Converted File</button>
+    <div class="action-bar">
+      <button type="button" id="convertBtn" class="btn convert-btn" disabled>Convert Files</button>
+      <button type="button" id="downloadAllBtn" class="btn btn-primary download-btn" hidden>Download All</button>
+    </div>
   </main>
 
   <script type="module" src="script.js"></script>

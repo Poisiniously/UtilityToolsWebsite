@@ -22,31 +22,39 @@ import {
   xmlToJson,
 } from './converters.js';
 
+const app = $('.app');
 const drop = $('#drop');
 const fileInput = $('#fileInput');
-const fileInfo = $('#fileInfo');
-const fileName = $('#fileName');
-const fileSize = $('#fileSize');
+const queueBar = $('#queueBar');
+const queueCount = $('#queueCount');
+const globalFormat = $('#globalFormat');
+const clearAllBtn = $('#clearAllBtn');
+const fileList = $('#fileList');
 const optionsRow = $('#optionsRow');
-const format = $('#format');
 const qualityField = $('#qualityField');
 const qualityRange = $('#qualityRange');
 const qualityValue = $('#qualityValue');
 const svgPresetField = $('#svgPresetField');
 const svgPreset = $('#svgPreset');
 const convertBtn = $('#convertBtn');
-const downloadBtn = $('#downloadBtn');
+const downloadAllBtn = $('#downloadAllBtn');
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const LOSSY_TARGETS = ['jpg', 'webp'];
 
-let currentFile = null;
-let currentBlob = null;
-let convertedTarget = '';
+let nextId = 1;
+let isConverting = false;
+/** @type {Array<{id:number, file:File, ext:string, targets:string[], target:string, status:string, message:string, blob:Blob|null, outputName:string}>} */
+let queue = [];
 
 function getExtension(filename) {
   const idx = filename.lastIndexOf('.');
   return idx > 0 ? filename.slice(idx + 1).toLowerCase() : '';
+}
+
+function getBaseName(filename) {
+  const idx = filename.lastIndexOf('.');
+  return idx > 0 ? filename.slice(0, idx) : filename;
 }
 
 function formatBytes(bytes) {
@@ -55,65 +63,175 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function addFiles(files) {
+  let skippedLarge = 0;
+
+  for (const file of Array.from(files)) {
+    if (file.size > MAX_FILE_SIZE) {
+      skippedLarge++;
+      continue;
+    }
+    const ext = getExtension(file.name);
+    const targets = getSupportedTargets(ext);
+    queue.push({
+      id: nextId++,
+      file,
+      ext,
+      targets,
+      target: targets[0] || '',
+      status: targets.length > 0 ? 'ready' : 'unsupported',
+      message: targets.length > 0 ? formatBytes(file.size) : 'Unsupported format',
+      blob: null,
+      outputName: '',
+    });
+  }
+
+  if (skippedLarge > 0) {
+    showToast(`Skipped ${skippedLarge} file(s) over 50 MB.`, 'error');
+  }
+
+  fileInput.value = '';
+  renderQueue();
+}
+
 function syncOptionFields() {
-  const ext = currentFile ? getExtension(currentFile.name) : '';
-  const isImageSource = IMAGE_INPUT_FORMATS.includes(ext) || HEIC_FORMATS.includes(ext);
-  const showQuality = LOSSY_TARGETS.includes(format.value);
-  const showSvgPreset = isImageSource && format.value === 'svg';
+  const activeItems = queue.filter((item) => item.targets.length > 0);
+  const showQuality = activeItems.some((item) => LOSSY_TARGETS.includes(item.target));
+  const showSvgPreset = activeItems.some(
+    (item) => (IMAGE_INPUT_FORMATS.includes(item.ext) || HEIC_FORMATS.includes(item.ext)) && item.target === 'svg',
+  );
 
   qualityField.hidden = !showQuality;
   svgPresetField.hidden = !showSvgPreset;
-  optionsRow.classList.toggle('has-quality', showQuality || showSvgPreset);
+  optionsRow.hidden = !showQuality && !showSvgPreset;
 }
 
-function registerFile(file) {
-  if (!file) return;
-  if (file.size > MAX_FILE_SIZE) {
-    showToast('Please choose a file smaller than 50 MB.', 'error');
-    fileInput.value = '';
-    return;
-  }
+function syncGlobalFormatDropdown() {
+  const allTargets = [...new Set(queue.flatMap((item) => item.targets))];
+  globalFormat.innerHTML = '';
 
-  currentFile = file;
-  currentBlob = null;
-  convertedTarget = '';
-  const extension = getExtension(file.name);
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = 'Set all to...';
+  globalFormat.appendChild(placeholder);
 
-  fileInfo.hidden = false;
-  downloadBtn.hidden = true;
-  fileName.textContent = file.name;
-  fileSize.textContent = formatBytes(file.size);
-  format.innerHTML = '';
-
-  const targets = getSupportedTargets(extension);
-
-  if (targets.length === 0) {
-    optionsRow.hidden = false;
-    qualityField.hidden = true;
-    svgPresetField.hidden = true;
-    optionsRow.classList.remove('has-quality');
-    const option = document.createElement('option');
-    option.value = '';
-    option.textContent = extension
-      ? `Unsupported format (.${extension})`
-      : 'File has no recognized extension';
-    format.appendChild(option);
-    convertBtn.disabled = true;
-    showToast('No real conversion is available for this file type.', 'error');
-    return;
-  }
-
-  optionsRow.hidden = false;
-  convertBtn.disabled = false;
-  targets.forEach((type) => {
-    const option = document.createElement('option');
-    option.value = type;
-    option.textContent = type.toUpperCase();
-    format.appendChild(option);
+  allTargets.forEach((fmt) => {
+    const opt = document.createElement('option');
+    opt.value = fmt;
+    opt.textContent = `All → ${fmt.toUpperCase()}`;
+    globalFormat.appendChild(opt);
   });
 
-  syncOptionFields();
+  globalFormat.hidden = queue.length < 2 || allTargets.length === 0;
 }
+
+function syncActionButtons() {
+  const convertible = queue.filter((item) => item.targets.length > 0);
+  const completed = queue.filter((item) => item.status === 'done' && item.blob);
+
+  convertBtn.disabled = isConverting || convertible.length === 0;
+  if (!isConverting) {
+    convertBtn.textContent =
+      convertible.length > 1 ? `Convert All (${convertible.length} files)` : 'Convert File';
+  }
+
+  if (completed.length === 0) {
+    downloadAllBtn.hidden = true;
+  } else if (completed.length === 1) {
+    downloadAllBtn.hidden = false;
+    downloadAllBtn.textContent = `Download .${completed[0].target.toUpperCase()} (${formatBytes(completed[0].blob.size)})`;
+  } else {
+    downloadAllBtn.hidden = false;
+    downloadAllBtn.textContent = `Download All as ZIP (${completed.length} files)`;
+  }
+}
+
+function renderQueue() {
+  const hasFiles = queue.length > 0;
+  app.classList.toggle('has-files', hasFiles);
+  queueBar.hidden = !hasFiles;
+  fileList.hidden = !hasFiles;
+
+  queueCount.textContent = `${queue.length} ${queue.length === 1 ? 'file' : 'files'} queued`;
+  syncGlobalFormatDropdown();
+  syncOptionFields();
+  syncActionButtons();
+
+  fileList.innerHTML = '';
+
+  queue.forEach((item) => {
+    const row = document.createElement('div');
+    row.className = `file-item status-${item.status}`;
+
+    const meta = document.createElement('div');
+    meta.className = 'file-meta';
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'file-name';
+    nameEl.textContent = item.file.name;
+    nameEl.title = item.file.name;
+
+    const subEl = document.createElement('div');
+    subEl.className = `file-sub ${item.status}`;
+    subEl.textContent = item.message;
+
+    meta.append(nameEl, subEl);
+
+    const select = document.createElement('select');
+    select.className = 'select item-select';
+    select.disabled = isConverting || item.targets.length === 0;
+    select.setAttribute('aria-label', `Target format for ${item.file.name}`);
+
+    if (item.targets.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'N/A';
+      select.appendChild(opt);
+    } else {
+      item.targets.forEach((fmt) => {
+        const opt = document.createElement('option');
+        opt.value = fmt;
+        opt.textContent = fmt.toUpperCase();
+        if (fmt === item.target) opt.selected = true;
+        select.appendChild(opt);
+      });
+    }
+
+    select.addEventListener('change', () => {
+      item.target = select.value;
+      item.blob = null;
+      item.status = 'ready';
+      item.message = formatBytes(item.file.size);
+      renderQueue();
+    });
+
+    const dlBtn = document.createElement('button');
+    dlBtn.type = 'button';
+    dlBtn.className = 'btn btn-secondary icon-btn';
+    dlBtn.textContent = '↓';
+    dlBtn.title = 'Download converted file';
+    dlBtn.hidden = !(item.status === 'done' && item.blob);
+    dlBtn.addEventListener('click', () => {
+      if (item.blob) downloadBlob(item.blob, item.outputName);
+    });
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'btn icon-btn';
+    removeBtn.textContent = '×';
+    removeBtn.title = 'Remove file';
+    removeBtn.disabled = isConverting;
+    removeBtn.addEventListener('click', () => {
+      queue = queue.filter((q) => q.id !== item.id);
+      renderQueue();
+    });
+
+    row.append(meta, select, dlBtn, removeBtn);
+    fileList.appendChild(row);
+  });
+}
+
+// --- Conversion Engine ---
 
 function loadImageFromBlob(blob) {
   return new Promise((resolve, reject) => {
@@ -125,7 +243,7 @@ function loadImageFromBlob(blob) {
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error('Could not decode the selected image.'));
+      reject(new Error('Could not decode image.'));
     };
     img.src = url;
   });
@@ -136,11 +254,9 @@ async function encodeCanvasToTarget(canvas, target, quality, preset) {
     const ctx = canvas.getContext('2d');
     return encodeBmp(ctx.getImageData(0, 0, canvas.width, canvas.height));
   }
-
   if (target === 'ico') {
     return encodeIco(canvas);
   }
-
   if (target === 'svg') {
     return encodeSvgTrace(canvas, preset);
   }
@@ -157,9 +273,8 @@ async function encodeCanvasToTarget(canvas, target, quality, preset) {
     );
   });
 
-  // Guard against browser silent fallback to PNG when a MIME type is unsupported
   if (blob.type && blob.type !== mimeType) {
-    throw new Error(`Your browser cannot encode ${target.toUpperCase()} directly.`);
+    throw new Error(`Browser cannot encode ${target.toUpperCase()} directly.`);
   }
   return blob;
 }
@@ -192,18 +307,13 @@ async function convertImageFile(sourceBlob, ext, target, quality, preset) {
   return encodeCanvasToTarget(canvas, target, quality, preset);
 }
 
-async function convertHeicFile(target, quality, preset) {
+async function convertHeicFile(file, target, quality, preset) {
   if (typeof window.heic2any === 'undefined') {
-    throw new Error('HEIC conversion library failed to load.');
+    throw new Error('HEIC library failed to load.');
   }
 
-  // Decode HEIC to PNG first for lossless piping into WebP/BMP/ICO/SVG, or directly to JPEG/PNG
   const directMime = target === 'jpg' ? 'image/jpeg' : 'image/png';
-  const result = await window.heic2any({
-    blob: currentFile,
-    toType: directMime,
-    quality,
-  });
+  const result = await window.heic2any({ blob: file, toType: directMime, quality });
   const decodedBlob = Array.isArray(result) ? result[0] : result;
 
   if (target === 'jpg' || target === 'png') {
@@ -212,12 +322,10 @@ async function convertHeicFile(target, quality, preset) {
   return convertImageFile(decodedBlob, 'png', target, quality, preset);
 }
 
-async function convertDocumentFile(ext, target) {
+async function convertDocumentFile(file, ext, target) {
   if (ext === 'docx') {
-    if (typeof window.mammoth === 'undefined') {
-      throw new Error('DOCX library failed to load.');
-    }
-    const arrayBuffer = await currentFile.arrayBuffer();
+    if (typeof window.mammoth === 'undefined') throw new Error('DOCX library failed to load.');
+    const arrayBuffer = await file.arrayBuffer();
     if (target === 'txt') {
       const res = await window.mammoth.extractRawText({ arrayBuffer });
       return new Blob([res.value], { type: 'text/plain;charset=utf-8' });
@@ -226,48 +334,46 @@ async function convertDocumentFile(ext, target) {
     if (target === 'md') {
       return new Blob([htmlToMarkdown(res.value)], { type: 'text/markdown;charset=utf-8' });
     }
-    return new Blob([wrapHtmlDocument(currentFile.name, res.value)], { type: 'text/html;charset=utf-8' });
+    return new Blob([wrapHtmlDocument(file.name, res.value)], { type: 'text/html;charset=utf-8' });
   }
 
   if (ext === 'odt') {
-    if (typeof window.JSZip === 'undefined') {
-      throw new Error('ODT library failed to load.');
-    }
-    const zip = await window.JSZip.loadAsync(currentFile);
+    if (typeof window.JSZip === 'undefined') throw new Error('ODT library failed to load.');
+    const zip = await window.JSZip.loadAsync(file);
     const contentFile = zip.file('content.xml');
-    if (!contentFile) throw new Error('This ODT file has no content.xml document.');
+    if (!contentFile) throw new Error('ODT file has no content.xml.');
     const xml = await contentFile.async('string');
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
-    if (doc.querySelector('parsererror')) throw new Error('The ODT document contains invalid XML.');
+    if (doc.querySelector('parsererror')) throw new Error('Invalid ODT XML.');
 
     const nodes = Array.from(doc.getElementsByTagName('*')).filter(
       (n) => n.localName === 'p' || n.localName === 'h',
     );
     if (target === 'html') {
       const body = nodes
-        .map((n) => (n.localName === 'h' ? `<h2>${escapeHtml(n.textContent || '')}</h2>` : `<p>${escapeHtml(n.textContent || '')}</p>`))
+        .map((n) =>
+          n.localName === 'h'
+            ? `<h2>${escapeHtml(n.textContent || '')}</h2>`
+            : `<p>${escapeHtml(n.textContent || '')}</p>`,
+        )
         .join('\n');
-      return new Blob([wrapHtmlDocument(currentFile.name, body)], { type: 'text/html;charset=utf-8' });
+      return new Blob([wrapHtmlDocument(file.name, body)], { type: 'text/html;charset=utf-8' });
     }
-    const text = nodes.map((n) => n.textContent || '').join('\n');
-    return new Blob([text], { type: 'text/plain;charset=utf-8' });
+    return new Blob([nodes.map((n) => n.textContent || '').join('\n')], { type: 'text/plain;charset=utf-8' });
   }
 
   throw new Error('Unsupported document conversion.');
 }
 
-async function convertTextDataFile(ext, target) {
-  const text = await currentFile.text();
+async function convertTextDataFile(file, ext, target) {
+  const text = await file.text();
 
-  // SVG -> raw text source
   if (ext === 'svg' && target === 'txt') {
     return new Blob([text], { type: 'text/plain;charset=utf-8' });
   }
 
-  // CSV / TSV
   if (ext === 'csv' || ext === 'tsv') {
-    const delimiter = ext === 'tsv' ? '\t' : ',';
-    const rows = parseDelimited(text, delimiter);
+    const rows = parseDelimited(text, ext === 'tsv' ? '\t' : ',');
     if (target === 'json') {
       return new Blob([JSON.stringify(rowsToObjects(rows), null, 2)], { type: 'application/json;charset=utf-8' });
     }
@@ -278,7 +384,7 @@ async function convertTextDataFile(ext, target) {
       return new Blob([serializeDelimited(rows, ',')], { type: 'text/csv;charset=utf-8' });
     }
     if (target === 'html') {
-      return new Blob([rowsToHtmlTable(rows, currentFile.name)], { type: 'text/html;charset=utf-8' });
+      return new Blob([rowsToHtmlTable(rows, file.name)], { type: 'text/html;charset=utf-8' });
     }
     if (target === 'xml') {
       const xml = `<?xml version="1.0" encoding="UTF-8"?>\n${jsonToXml(rowsToObjects(rows), 'dataset')}`;
@@ -286,7 +392,6 @@ async function convertTextDataFile(ext, target) {
     }
   }
 
-  // JSON
   if (ext === 'json') {
     const parsed = JSON.parse(text);
     if (target === 'csv') {
@@ -302,14 +407,13 @@ async function convertTextDataFile(ext, target) {
     }
     if (target === 'html') {
       const body = `<pre><code>${escapeHtml(JSON.stringify(parsed, null, 2))}</code></pre>`;
-      return new Blob([wrapHtmlDocument(currentFile.name, body)], { type: 'text/html;charset=utf-8' });
+      return new Blob([wrapHtmlDocument(file.name, body)], { type: 'text/html;charset=utf-8' });
     }
     if (target === 'txt') {
       return new Blob([JSON.stringify(parsed, null, 2)], { type: 'text/plain;charset=utf-8' });
     }
   }
 
-  // YAML -> JSON / XML
   if (ext === 'yaml' || ext === 'yml') {
     if (typeof window.jsyaml === 'undefined') throw new Error('YAML library failed to load.');
     const parsed = window.jsyaml.load(text);
@@ -322,56 +426,59 @@ async function convertTextDataFile(ext, target) {
     }
   }
 
-  // XML -> JSON / TXT
   if (ext === 'xml') {
     if (target === 'json') {
       return new Blob([JSON.stringify(xmlToJson(text), null, 2)], { type: 'application/json;charset=utf-8' });
     }
     if (target === 'txt') {
       const doc = new DOMParser().parseFromString(text, 'application/xml');
-      if (doc.querySelector('parsererror')) throw new Error('The XML document contains syntax errors.');
+      if (doc.querySelector('parsererror')) throw new Error('Invalid XML.');
       return new Blob([(doc.documentElement?.textContent || '').trim()], { type: 'text/plain;charset=utf-8' });
     }
   }
 
-  // Markdown -> HTML / TXT
   if (ext === 'md') {
-    if (target === 'html') {
-      return new Blob([markdownToHtml(text)], { type: 'text/html;charset=utf-8' });
-    }
-    if (target === 'txt') {
-      return new Blob([markdownToText(text)], { type: 'text/plain;charset=utf-8' });
-    }
+    if (target === 'html') return new Blob([markdownToHtml(text)], { type: 'text/html;charset=utf-8' });
+    if (target === 'txt') return new Blob([markdownToText(text)], { type: 'text/plain;charset=utf-8' });
   }
 
-  // HTML -> TXT / MD
   if (ext === 'html' || ext === 'htm') {
-    if (target === 'txt') {
-      return new Blob([htmlToText(text)], { type: 'text/plain;charset=utf-8' });
-    }
-    if (target === 'md') {
-      return new Blob([htmlToMarkdown(text)], { type: 'text/markdown;charset=utf-8' });
-    }
+    if (target === 'txt') return new Blob([htmlToText(text)], { type: 'text/plain;charset=utf-8' });
+    if (target === 'md') return new Blob([htmlToMarkdown(text)], { type: 'text/markdown;charset=utf-8' });
   }
 
-  // TXT -> HTML / SVG / JSON
   if (ext === 'txt') {
     if (target === 'html') {
-      return new Blob([wrapHtmlDocument(currentFile.name, `<pre>${escapeHtml(text)}</pre>`)], {
+      return new Blob([wrapHtmlDocument(file.name, `<pre>${escapeHtml(text)}</pre>`)], {
         type: 'text/html;charset=utf-8',
       });
     }
-    if (target === 'svg') {
-      return new Blob([textToSvg(text)], { type: 'image/svg+xml;charset=utf-8' });
-    }
+    if (target === 'svg') return new Blob([textToSvg(text)], { type: 'image/svg+xml;charset=utf-8' });
     if (target === 'json') {
-      const lines = text.replace(/\r\n/g, '\n').split('\n');
-      return new Blob([JSON.stringify(lines, null, 2)], { type: 'application/json;charset=utf-8' });
+      return new Blob([JSON.stringify(text.replace(/\r\n/g, '\n').split('\n'), null, 2)], {
+        type: 'application/json;charset=utf-8',
+      });
     }
   }
 
   throw new Error(`Unsupported conversion: .${ext} → .${target}`);
 }
+
+async function convertSingleItem(item, quality, preset) {
+  const { file, ext, target } = item;
+  if (HEIC_FORMATS.includes(ext)) {
+    return convertHeicFile(file, target, quality, preset);
+  }
+  if (ext === 'docx' || ext === 'odt') {
+    return convertDocumentFile(file, ext, target);
+  }
+  if ((IMAGE_INPUT_FORMATS.includes(ext) || ext === 'svg') && IMAGE_OUTPUT_FORMATS.includes(target)) {
+    return convertImageFile(file, ext, target, quality, preset);
+  }
+  return convertTextDataFile(file, ext, target);
+}
+
+// --- Events ---
 
 drop.addEventListener('click', () => fileInput.click());
 drop.addEventListener('keydown', (event) => {
@@ -391,17 +498,39 @@ drop.addEventListener('dragleave', () => drop.classList.remove('active'));
 drop.addEventListener('drop', (event) => {
   event.preventDefault();
   drop.classList.remove('active');
-  if (event.dataTransfer.files.length) registerFile(event.dataTransfer.files[0]);
+  if (event.dataTransfer.files.length) addFiles(event.dataTransfer.files);
 });
 
 fileInput.addEventListener('change', (event) => {
-  if (event.target.files.length) registerFile(event.target.files[0]);
+  if (event.target.files.length) addFiles(event.target.files);
 });
 
-format.addEventListener('change', () => {
-  downloadBtn.hidden = true;
-  currentBlob = null;
-  syncOptionFields();
+globalFormat.addEventListener('change', () => {
+  const chosen = globalFormat.value;
+  if (!chosen) return;
+
+  let updated = 0;
+  queue.forEach((item) => {
+    if (item.targets.includes(chosen)) {
+      item.target = chosen;
+      item.blob = null;
+      item.status = 'ready';
+      item.message = formatBytes(item.file.size);
+      updated++;
+    }
+  });
+
+  globalFormat.value = '';
+  renderQueue();
+  if (updated > 0) {
+    showToast(`Applied ${chosen.toUpperCase()} to ${updated} file(s)`, 'info');
+  }
+});
+
+clearAllBtn.addEventListener('click', () => {
+  if (isConverting) return;
+  queue = [];
+  renderQueue();
 });
 
 qualityRange.addEventListener('input', () => {
@@ -409,51 +538,92 @@ qualityRange.addEventListener('input', () => {
 });
 
 convertBtn.addEventListener('click', async () => {
-  if (!currentFile || !format.value) return;
+  const convertible = queue.filter((item) => item.targets.length > 0 && item.target);
+  if (convertible.length === 0 || isConverting) return;
 
-  const extension = getExtension(currentFile.name);
-  const target = format.value;
+  isConverting = true;
   const quality = Number(qualityRange.value) / 100;
   const preset = svgPreset.value;
+  let successCount = 0;
+  let failCount = 0;
 
-  convertBtn.textContent = 'Converting...';
-  convertBtn.disabled = true;
-  downloadBtn.hidden = true;
+  renderQueue();
 
-  try {
-    if (HEIC_FORMATS.includes(extension)) {
-      currentBlob = await convertHeicFile(target, quality, preset);
-    } else if (extension === 'docx' || extension === 'odt') {
-      currentBlob = await convertDocumentFile(extension, target);
-    } else if (
-      (IMAGE_INPUT_FORMATS.includes(extension) || extension === 'svg') &&
-      IMAGE_OUTPUT_FORMATS.includes(target)
-    ) {
-      currentBlob = await convertImageFile(currentFile, extension, target, quality, preset);
-    } else {
-      currentBlob = await convertTextDataFile(extension, target);
+  for (let i = 0; i < convertible.length; i++) {
+    const item = convertible[i];
+    convertBtn.textContent = `Converting ${i + 1} / ${convertible.length}...`;
+    item.status = 'working';
+    item.message = `Converting to ${item.target.toUpperCase()}...`;
+    renderQueue();
+
+    try {
+      const blob = await convertSingleItem(item, quality, preset);
+      item.blob = blob;
+      item.outputName = `${getBaseName(item.file.name)}.${item.target}`;
+      item.status = 'done';
+      item.message = `${formatBytes(item.file.size)} → ${formatBytes(blob.size)}`;
+      successCount++;
+    } catch (err) {
+      console.error(`Failed converting ${item.file.name}:`, err);
+      item.blob = null;
+      item.status = 'error';
+      item.message = err && err.message ? err.message : 'Conversion failed';
+      failCount++;
     }
+  }
 
-    convertedTarget = target;
-    downloadBtn.textContent = `Download .${target.toUpperCase()} (${formatBytes(currentBlob.size)})`;
-    downloadBtn.hidden = false;
-    showToast(`Converted to ${target.toUpperCase()}!`, 'success');
-  } catch (err) {
-    console.error('File conversion failed:', err);
-    showToast(
-      `Conversion failed: ${err && err.message ? err.message : 'The file may be unsupported or corrupted.'}`,
-      'error',
-      3500,
-    );
-  } finally {
-    convertBtn.textContent = 'Convert File';
-    convertBtn.disabled = false;
+  isConverting = false;
+  renderQueue();
+
+  if (failCount === 0) {
+    showToast(`Converted ${successCount} ${successCount === 1 ? 'file' : 'files'}!`, 'success');
+  } else {
+    showToast(`Converted ${successCount}, failed ${failCount}.`, 'error', 3200);
   }
 });
 
-downloadBtn.addEventListener('click', () => {
-  if (!currentBlob || !currentFile || !convertedTarget) return;
-  const dotIndex = currentFile.name.lastIndexOf('.');
-  const baseName = dotIndex > 0 ? currentFile.name.slice(0, dotIndex) : currentFile.name;
-  downloadBlob(currentBlob, `${baseName}.${convertedTarget}`);
+downloadAllBtn.addEventListener('click', async () => {
+  const completed = queue.filter((item) => item.status === 'done' && item.blob);
+  if (completed.length === 0) return;
+
+  if (completed.length === 1) {
+    downloadBlob(completed[0].blob, completed[0].outputName);
+    return;
+  }
+
+  if (typeof window.JSZip === 'undefined') {
+    showToast('ZIP library failed to load; use individual download buttons.', 'error');
+    return;
+  }
+
+  const zip = new window.JSZip();
+  const usedNames = new Map();
+
+  for (const item of completed) {
+    let name = item.outputName;
+    if (usedNames.has(name)) {
+      const count = usedNames.get(name) + 1;
+      usedNames.set(name, count);
+      const base = getBaseName(name);
+      const ext = getExtension(name);
+      name = `${base} (${count}).${ext}`;
+    } else {
+      usedNames.set(name, 1);
+    }
+    zip.file(name, item.blob);
+  }
+
+  downloadAllBtn.disabled = true;
+  downloadAllBtn.textContent = 'Building ZIP...';
+  try {
+    const zipBlob = await zip.generateAsync({ type: 'blob' });
+    downloadBlob(zipBlob, 'converted-files.zip');
+    showToast('ZIP downloaded!', 'success');
+  } catch (err) {
+    console.error('ZIP creation failed:', err);
+    showToast('Failed to build ZIP archive.', 'error');
+  } finally {
+    downloadAllBtn.disabled = false;
+    syncActionButtons();
+  }
 });
