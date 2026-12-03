@@ -1,34 +1,62 @@
 import { $, downloadBlob } from '../../src/shared/js/dom.js';
 import { showToast } from '../../src/shared/js/toast.js';
+import { encodeBmp, encodeIco, sanitizeSvg } from './encoders.js';
+import {
+  HEIC_FORMATS,
+  IMAGE_INPUT_FORMATS,
+  IMAGE_OUTPUT_FORMATS,
+  escapeHtml,
+  getSupportedTargets,
+  htmlToMarkdown,
+  htmlToText,
+  jsonToCsv,
+  jsonToXml,
+  markdownToHtml,
+  markdownToText,
+  parseDelimited,
+  rowsToHtmlTable,
+  rowsToObjects,
+  serializeDelimited,
+  textToSvg,
+  wrapHtmlDocument,
+  xmlToJson,
+} from './converters.js';
 
 const drop = $('#drop');
 const fileInput = $('#fileInput');
 const fileInfo = $('#fileInfo');
 const fileName = $('#fileName');
 const fileSize = $('#fileSize');
+const optionsRow = $('#optionsRow');
 const format = $('#format');
+const qualityField = $('#qualityField');
+const qualityRange = $('#qualityRange');
+const qualityValue = $('#qualityValue');
 const convertBtn = $('#convertBtn');
 const downloadBtn = $('#downloadBtn');
 
+const MAX_FILE_SIZE = 50 * 1024 * 1024;
+const LOSSY_TARGETS = ['jpg', 'webp'];
+
 let currentFile = null;
 let currentBlob = null;
-
-const TEXT_FORMATS = ['txt', 'md', 'json', 'csv', 'html', 'xml', 'js', 'ts', 'css', 'yaml', 'yml', 'svg', 'docx', 'odt'];
-const IMAGE_FORMATS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'ico', 'svg', 'heic', 'heif'];
-const MAX_FILE_SIZE = 50 * 1024 * 1024;
+let convertedTarget = '';
 
 function getExtension(filename) {
   const idx = filename.lastIndexOf('.');
   return idx > 0 ? filename.slice(idx + 1).toLowerCase() : '';
 }
 
-function escapeHtml(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function syncQualityVisibility() {
+  const showQuality = LOSSY_TARGETS.includes(format.value);
+  qualityField.hidden = !showQuality;
+  optionsRow.classList.toggle('has-quality', showQuality);
 }
 
 function registerFile(file) {
@@ -41,348 +69,296 @@ function registerFile(file) {
 
   currentFile = file;
   currentBlob = null;
+  convertedTarget = '';
   const extension = getExtension(file.name);
 
   fileInfo.hidden = false;
   downloadBtn.hidden = true;
   fileName.textContent = file.name;
-  fileSize.textContent = `${(file.size / 1024).toFixed(1)} KB`;
+  fileSize.textContent = formatBytes(file.size);
   format.innerHTML = '';
 
-  let availableTargets = [];
+  const targets = getSupportedTargets(extension);
 
-  if (['heic', 'heif'].includes(extension)) {
-    availableTargets = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
-  } else if (extension === 'docx') {
-    availableTargets = ['html', 'txt'];
-  } else if (extension === 'odt') {
-    availableTargets = ['txt'];
-  } else if (extension === 'svg') {
-    availableTargets = [...new Set([...IMAGE_FORMATS, ...TEXT_FORMATS])].filter(
-      (f) => f !== 'svg' && !['heic', 'heif', 'docx', 'odt'].includes(f),
-    );
-  } else if (IMAGE_FORMATS.includes(extension)) {
-    availableTargets = IMAGE_FORMATS.filter((f) => f !== extension && !['heic', 'heif'].includes(f));
-  } else {
-    availableTargets = TEXT_FORMATS.filter((f) => f !== extension && !['docx', 'odt'].includes(f));
-    if (availableTargets.length === TEXT_FORMATS.length - 2) {
-      availableTargets = TEXT_FORMATS.filter((f) => !['docx', 'odt'].includes(f));
-    }
-  }
-
-  if (availableTargets.length === 0) {
+  if (targets.length === 0) {
+    optionsRow.hidden = false;
+    qualityField.hidden = true;
+    optionsRow.classList.remove('has-quality');
     const option = document.createElement('option');
     option.value = '';
-    option.textContent = 'No supported target format';
+    option.textContent = extension
+      ? `Unsupported format (.${extension})`
+      : 'File has no recognized extension';
     format.appendChild(option);
     convertBtn.disabled = true;
+    showToast('No real conversion is available for this file type.', 'error');
     return;
   }
 
+  optionsRow.hidden = false;
   convertBtn.disabled = false;
-  availableTargets.forEach((type) => {
+  targets.forEach((type) => {
     const option = document.createElement('option');
     option.value = type;
     option.textContent = type.toUpperCase();
     format.appendChild(option);
   });
+
+  syncQualityVisibility();
 }
 
-// 1. HEIC / HEIF
-async function convertHeic(target) {
-  if (typeof window.heic2any === 'undefined') {
-    throw new Error('HEIC library not loaded');
+function loadImageFromBlob(blob) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Could not decode the selected image.'));
+    };
+    img.src = url;
+  });
+}
+
+async function encodeCanvasToTarget(canvas, target, quality) {
+  if (target === 'bmp') {
+    const ctx = canvas.getContext('2d');
+    return encodeBmp(ctx.getImageData(0, 0, canvas.width, canvas.height));
   }
+
+  if (target === 'ico') {
+    return encodeIco(canvas);
+  }
+
   const mimeType = target === 'jpg' ? 'image/jpeg' : `image/${target}`;
-  const converted = await window.heic2any({ blob: currentFile, toType: mimeType, quality: 0.95 });
-  currentBlob = Array.isArray(converted) ? converted[0] : converted;
-  downloadBtn.hidden = false;
+  const blob = await new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (result) => {
+        if (!result) reject(new Error(`Browser does not support encoding ${target.toUpperCase()}.`));
+        else resolve(result);
+      },
+      mimeType,
+      quality,
+    );
+  });
+
+  // Guard against browser silent fallback to PNG when a MIME type is unsupported
+  if (blob.type && blob.type !== mimeType) {
+    throw new Error(`Your browser cannot encode ${target.toUpperCase()} directly.`);
+  }
+  return blob;
 }
 
-// 2. DOCX & ODT
-async function convertAdvancedDocs(ext, target) {
-  let output = '';
-  let mime = 'text/plain';
+async function convertImageFile(sourceBlob, ext, target, quality) {
+  let blobToLoad = sourceBlob;
+  let explicitWidth = 0;
+  let explicitHeight = 0;
 
+  if (ext === 'svg') {
+    const svgText = await sourceBlob.text();
+    const sanitized = sanitizeSvg(svgText);
+    explicitWidth = sanitized.width;
+    explicitHeight = sanitized.height;
+    blobToLoad = new Blob([sanitized.svg], { type: 'image/svg+xml;charset=utf-8' });
+  }
+
+  const img = await loadImageFromBlob(blobToLoad);
+  const canvas = document.createElement('canvas');
+  canvas.width = explicitWidth || img.naturalWidth || img.width || 800;
+  canvas.height = explicitHeight || img.naturalHeight || img.height || 800;
+
+  const ctx = canvas.getContext('2d');
+  if (target === 'jpg' || target === 'bmp') {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  return encodeCanvasToTarget(canvas, target, quality);
+}
+
+async function convertHeicFile(target, quality) {
+  if (typeof window.heic2any === 'undefined') {
+    throw new Error('HEIC conversion library failed to load.');
+  }
+
+  // Decode HEIC to PNG first for lossless piping into WebP/BMP/ICO, or directly to JPEG/PNG
+  const directMime = target === 'jpg' ? 'image/jpeg' : 'image/png';
+  const result = await window.heic2any({
+    blob: currentFile,
+    toType: directMime,
+    quality,
+  });
+  const decodedBlob = Array.isArray(result) ? result[0] : result;
+
+  if (target === 'jpg' || target === 'png') {
+    return decodedBlob;
+  }
+  return convertImageFile(decodedBlob, 'png', target, quality);
+}
+
+async function convertDocumentFile(ext, target) {
   if (ext === 'docx') {
     if (typeof window.mammoth === 'undefined') {
-      throw new Error('DOCX support library is unavailable.');
+      throw new Error('DOCX library failed to load.');
     }
     const arrayBuffer = await currentFile.arrayBuffer();
-    if (target === 'html') {
-      const result = await window.mammoth.convertToHtml({ arrayBuffer });
-      output = result.value;
-      mime = 'text/html';
-    } else if (target === 'txt') {
-      const result = await window.mammoth.extractRawText({ arrayBuffer });
-      output = result.value;
+    if (target === 'txt') {
+      const res = await window.mammoth.extractRawText({ arrayBuffer });
+      return new Blob([res.value], { type: 'text/plain;charset=utf-8' });
     }
-  } else if (ext === 'odt' && target === 'txt') {
+    const res = await window.mammoth.convertToHtml({ arrayBuffer });
+    if (target === 'md') {
+      return new Blob([htmlToMarkdown(res.value)], { type: 'text/markdown;charset=utf-8' });
+    }
+    return new Blob([wrapHtmlDocument(currentFile.name, res.value)], { type: 'text/html;charset=utf-8' });
+  }
+
+  if (ext === 'odt') {
     if (typeof window.JSZip === 'undefined') {
-      throw new Error('ODT support library is unavailable.');
+      throw new Error('ODT library failed to load.');
     }
     const zip = await window.JSZip.loadAsync(currentFile);
     const contentFile = zip.file('content.xml');
     if (!contentFile) throw new Error('This ODT file has no content.xml document.');
     const xml = await contentFile.async('string');
-    const documentXml = new DOMParser().parseFromString(xml, 'application/xml');
-    if (documentXml.querySelector('parsererror')) {
-      throw new Error('The ODT document contains invalid XML.');
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('The ODT document contains invalid XML.');
+
+    const nodes = Array.from(doc.getElementsByTagName('*')).filter(
+      (n) => n.localName === 'p' || n.localName === 'h',
+    );
+    if (target === 'html') {
+      const body = nodes
+        .map((n) => (n.localName === 'h' ? `<h2>${escapeHtml(n.textContent || '')}</h2>` : `<p>${escapeHtml(n.textContent || '')}</p>`))
+        .join('\n');
+      return new Blob([wrapHtmlDocument(currentFile.name, body)], { type: 'text/html;charset=utf-8' });
     }
-    output = Array.from(documentXml.getElementsByTagName('*'))
-      .filter((node) => node.localName === 'p' || node.localName === 'h')
-      .map((node) => node.textContent || '')
-      .join('\n');
+    const text = nodes.map((n) => n.textContent || '').join('\n');
+    return new Blob([text], { type: 'text/plain;charset=utf-8' });
   }
 
-  currentBlob = new Blob([output], { type: mime });
-  downloadBtn.hidden = false;
+  throw new Error('Unsupported document conversion.');
 }
 
-// Remove active content and external references before rendering user-supplied SVG files.
-function sanitizeSvg(svgText) {
-  const parsed = new DOMParser().parseFromString(svgText, 'image/svg+xml');
-  if (parsed.querySelector('parsererror') || !parsed.documentElement || parsed.documentElement.localName !== 'svg') {
-    throw new Error('The selected SVG is invalid.');
+async function convertTextDataFile(ext, target) {
+  const text = await currentFile.text();
+
+  // SVG -> raw text source
+  if (ext === 'svg' && target === 'txt') {
+    return new Blob([text], { type: 'text/plain;charset=utf-8' });
   }
 
-  parsed.querySelectorAll('script, style, foreignObject, iframe, object, embed, audio, video').forEach((node) => {
-    node.remove();
-  });
-
-  parsed.querySelectorAll('*').forEach((node) => {
-    Array.from(node.attributes).forEach((attribute) => {
-      const name = attribute.name.toLowerCase();
-      const value = attribute.value.trim();
-      if (name.startsWith('on')) {
-        node.removeAttribute(attribute.name);
-      } else if (
-        (name === 'href' || name === 'xlink:href') &&
-        value !== '' &&
-        !/^data:image\/(png|jpeg|jpg|gif|webp);base64,/i.test(value)
-      ) {
-        node.removeAttribute(attribute.name);
-      } else if (/url\s*\(|expression\s*\(|@import/i.test(value)) {
-        node.removeAttribute(attribute.name);
-      }
-    });
-  });
-
-  return new XMLSerializer().serializeToString(parsed.documentElement);
-}
-
-// 3. Image Rasterization
-function convertImage(ext, target) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = img.width || 800;
-        canvas.height = img.height || 800;
-        const ctx = canvas.getContext('2d');
-
-        if (['jpg', 'jpeg', 'bmp'].includes(target)) {
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-        }
-        ctx.drawImage(img, 0, 0);
-
-        const mimeType = target === 'jpg' ? 'image/jpeg' : `image/${target}`;
-        canvas.toBlob(
-          (blob) => {
-            if (!blob) {
-              reject(new Error('This image format is not supported by the browser.'));
-              return;
-            }
-            currentBlob = blob;
-            downloadBtn.hidden = false;
-            resolve();
-          },
-          mimeType,
-          0.95,
-        );
-      };
-      img.onerror = () => reject(new Error('Could not decode the selected image.'));
-      img.src = event.target.result;
-    };
-    reader.onerror = () => reject(new Error('Failed to read file.'));
-
-    if (ext === 'svg') {
-      const textReader = new FileReader();
-      textReader.onload = (evt) => {
-        try {
-          const safeSvg = sanitizeSvg(evt.target.result);
-          const svgBlob = new Blob([safeSvg], { type: 'image/svg+xml;charset=utf-8' });
-          reader.readAsDataURL(svgBlob);
-        } catch (error) {
-          reject(error);
-        }
-      };
-      textReader.onerror = () => reject(new Error('Failed to read SVG file.'));
-      textReader.readAsText(currentFile);
-    } else {
-      reader.readAsDataURL(currentFile);
+  // CSV / TSV
+  if (ext === 'csv' || ext === 'tsv') {
+    const delimiter = ext === 'tsv' ? '\t' : ',';
+    const rows = parseDelimited(text, delimiter);
+    if (target === 'json') {
+      return new Blob([JSON.stringify(rowsToObjects(rows), null, 2)], { type: 'application/json;charset=utf-8' });
     }
-  });
-}
-
-function textToSvg(text) {
-  const safeText = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const lines = safeText.split('\n');
-  const lineHeight = 20;
-  const padding = 30;
-  const height = lines.length * lineHeight + padding * 2;
-  const maxLineLen = Math.max(...lines.map((l) => l.length), 10);
-  const width = maxLineLen * 9.5 + padding * 2;
-
-  const svgLines = lines
-    .map(
-      (line, i) =>
-        `<text x="${padding}" y="${padding + (i + 1) * lineHeight}" font-family="monospace" font-size="14" fill="#f4f4ff">${line}</text>`,
-    )
-    .join('\n');
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" style="background-color: #0d0714;">\n${svgLines}\n</svg>`;
-}
-
-function convertImageToSvg() {
-  return new Promise((resolve, reject) => {
-    const imgReader = new FileReader();
-    imgReader.onload = (event) => {
-      const base64Data = event.target.result;
-      const tempImg = new Image();
-      tempImg.onload = () => {
-        const svgOutput = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${tempImg.width} ${tempImg.height}" width="${tempImg.width}" height="${tempImg.height}">\n  <image width="${tempImg.width}" height="${tempImg.height}" href="${base64Data}" xlink:href="${base64Data}"/>\n</svg>`;
-        currentBlob = new Blob([svgOutput], { type: 'image/svg+xml' });
-        downloadBtn.hidden = false;
-        resolve();
-      };
-      tempImg.onerror = () => reject(new Error('Could not decode image for SVG conversion.'));
-      tempImg.src = base64Data;
-    };
-    imgReader.onerror = () => reject(new Error('Failed to read image file.'));
-    imgReader.readAsDataURL(currentFile);
-  });
-}
-
-// 4. Standard Text & Code Conversion
-function parseCsv(text) {
-  const rows = [];
-  let row = [];
-  let cell = '';
-  let quoted = false;
-
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (char === '"') {
-      if (quoted && text[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else {
-        quoted = !quoted;
-      }
-    } else if (char === ',' && !quoted) {
-      row.push(cell);
-      cell = '';
-    } else if ((char === '\n' || char === '\r') && !quoted) {
-      if (char === '\r' && text[i + 1] === '\n') i++;
-      row.push(cell);
-      if (row.some((value) => value !== '')) rows.push(row);
-      row = [];
-      cell = '';
-    } else {
-      cell += char;
+    if (target === 'tsv') {
+      return new Blob([serializeDelimited(rows, '\t')], { type: 'text/tab-separated-values;charset=utf-8' });
+    }
+    if (target === 'csv') {
+      return new Blob([serializeDelimited(rows, ',')], { type: 'text/csv;charset=utf-8' });
+    }
+    if (target === 'html') {
+      return new Blob([rowsToHtmlTable(rows, currentFile.name)], { type: 'text/html;charset=utf-8' });
+    }
+    if (target === 'xml') {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n${jsonToXml(rowsToObjects(rows), 'dataset')}`;
+      return new Blob([xml], { type: 'application/xml;charset=utf-8' });
     }
   }
 
-  if (quoted) throw new Error('CSV contains an unclosed quoted field.');
-  row.push(cell);
-  if (row.some((value) => value !== '')) rows.push(row);
-  return rows;
-}
+  // JSON
+  if (ext === 'json') {
+    const parsed = JSON.parse(text);
+    if (target === 'csv') {
+      return new Blob([jsonToCsv(parsed)], { type: 'text/csv;charset=utf-8' });
+    }
+    if (target === 'yaml') {
+      if (typeof window.jsyaml === 'undefined') throw new Error('YAML library failed to load.');
+      return new Blob([window.jsyaml.dump(parsed, { lineWidth: 120 })], { type: 'application/x-yaml;charset=utf-8' });
+    }
+    if (target === 'xml') {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n${jsonToXml(parsed, 'root')}`;
+      return new Blob([xml], { type: 'application/xml;charset=utf-8' });
+    }
+    if (target === 'html') {
+      const body = `<pre><code>${escapeHtml(JSON.stringify(parsed, null, 2))}</code></pre>`;
+      return new Blob([wrapHtmlDocument(currentFile.name, body)], { type: 'text/html;charset=utf-8' });
+    }
+    if (target === 'txt') {
+      return new Blob([JSON.stringify(parsed, null, 2)], { type: 'text/plain;charset=utf-8' });
+    }
+  }
 
-const MIME_BY_EXT = {
-  json: 'application/json',
-  html: 'text/html',
-  xml: 'application/xml',
-  svg: 'image/svg+xml',
-  js: 'application/javascript',
-  ts: 'application/x-typescript',
-  css: 'text/css',
-  yaml: 'application/x-yaml',
-  yml: 'application/x-yaml',
-};
+  // YAML -> JSON / XML
+  if (ext === 'yaml' || ext === 'yml') {
+    if (typeof window.jsyaml === 'undefined') throw new Error('YAML library failed to load.');
+    const parsed = window.jsyaml.load(text);
+    if (target === 'json') {
+      return new Blob([JSON.stringify(parsed, null, 2)], { type: 'application/json;charset=utf-8' });
+    }
+    if (target === 'xml') {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n${jsonToXml(parsed, 'root')}`;
+      return new Blob([xml], { type: 'application/xml;charset=utf-8' });
+    }
+  }
 
-function convertText(ext, target) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const text = event.target.result;
-        let output = text;
+  // XML -> JSON / TXT
+  if (ext === 'xml') {
+    if (target === 'json') {
+      return new Blob([JSON.stringify(xmlToJson(text), null, 2)], { type: 'application/json;charset=utf-8' });
+    }
+    if (target === 'txt') {
+      const doc = new DOMParser().parseFromString(text, 'application/xml');
+      if (doc.querySelector('parsererror')) throw new Error('The XML document contains syntax errors.');
+      return new Blob([(doc.documentElement?.textContent || '').trim()], { type: 'text/plain;charset=utf-8' });
+    }
+  }
 
-        if (ext === 'csv' && target === 'json') {
-          const rows = parseCsv(text);
-          if (rows.length > 0) {
-            const headers = rows
-              .shift()
-              .map((header, index) => (index === 0 ? header.replace(/^\uFEFF/, '') : header).trim());
-            const data = rows.map((values) => {
-              const obj = {};
-              headers.forEach((header, i) => {
-                obj[header] = values[i] ?? '';
-              });
-              return obj;
-            });
-            output = JSON.stringify(data, null, 2);
-          }
-        } else if (ext === 'json' && target === 'csv') {
-          const parsed = JSON.parse(text);
-          const arr = Array.isArray(parsed) ? parsed : [parsed];
-          if (arr.length > 0 && arr[0] && typeof arr[0] === 'object') {
-            const headers = Object.keys(arr[0]);
-            const csvRows = [headers.join(',')];
-            for (const row of arr) {
-              const values = headers.map((header) => {
-                const value = row[header] == null ? '' : String(row[header]);
-                return `"${value.replace(/"/g, '""')}"`;
-              });
-              csvRows.push(values.join(','));
-            }
-            output = csvRows.join('\n');
-          }
-        } else if (ext === 'md' && target === 'html') {
-          // Lightweight Markdown conversion intentionally escapes raw HTML.
-          output = escapeHtml(text)
-            .replace(/^### (.*)$/gm, '<h3>$1</h3>')
-            .replace(/^## (.*)$/gm, '<h2>$1</h2>')
-            .replace(/^# (.*)$/gm, '<h1>$1</h1>')
-            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-            .replace(/\*(.*?)\*/g, '<em>$1</em>')
-            .replace(/\n/g, '<br>');
-        } else if (target === 'html') {
-          output = `<!doctype html><html><head><meta charset="utf-8"><title>Converted document</title></head><body><pre>${escapeHtml(text)}</pre></body></html>`;
-        } else if (target === 'svg') {
-          if (IMAGE_FORMATS.includes(ext)) {
-            convertImageToSvg().then(resolve).catch(reject);
-            return;
-          }
-          output = textToSvg(output);
-        }
+  // Markdown -> HTML / TXT
+  if (ext === 'md') {
+    if (target === 'html') {
+      return new Blob([markdownToHtml(text)], { type: 'text/html;charset=utf-8' });
+    }
+    if (target === 'txt') {
+      return new Blob([markdownToText(text)], { type: 'text/plain;charset=utf-8' });
+    }
+  }
 
-        const mime = MIME_BY_EXT[target] || 'text/plain';
-        currentBlob = new Blob([output], { type: mime });
-        downloadBtn.hidden = false;
-        resolve();
-      } catch (err) {
-        reject(err);
-      }
-    };
-    reader.onerror = () => reject(new Error('Failed to read text file.'));
-    reader.readAsText(currentFile);
-  });
+  // HTML -> TXT / MD
+  if (ext === 'html' || ext === 'htm') {
+    if (target === 'txt') {
+      return new Blob([htmlToText(text)], { type: 'text/plain;charset=utf-8' });
+    }
+    if (target === 'md') {
+      return new Blob([htmlToMarkdown(text)], { type: 'text/markdown;charset=utf-8' });
+    }
+  }
+
+  // TXT -> HTML / SVG / JSON
+  if (ext === 'txt') {
+    if (target === 'html') {
+      return new Blob([wrapHtmlDocument(currentFile.name, `<pre>${escapeHtml(text)}</pre>`)], {
+        type: 'text/html;charset=utf-8',
+      });
+    }
+    if (target === 'svg') {
+      return new Blob([textToSvg(text)], { type: 'image/svg+xml;charset=utf-8' });
+    }
+    if (target === 'json') {
+      const lines = text.replace(/\r\n/g, '\n').split('\n');
+      return new Blob([JSON.stringify(lines, null, 2)], { type: 'application/json;charset=utf-8' });
+    }
+  }
+
+  throw new Error(`Unsupported conversion: .${ext} → .${target}`);
 }
 
 drop.addEventListener('click', () => fileInput.click());
@@ -410,34 +386,45 @@ fileInput.addEventListener('change', (event) => {
   if (event.target.files.length) registerFile(event.target.files[0]);
 });
 
+format.addEventListener('change', () => {
+  downloadBtn.hidden = true;
+  currentBlob = null;
+  syncQualityVisibility();
+});
+
+qualityRange.addEventListener('input', () => {
+  qualityValue.textContent = `${qualityRange.value}%`;
+});
+
 convertBtn.addEventListener('click', async () => {
-  if (!currentFile) {
-    showToast('Select a file first.', 'error');
-    return;
-  }
-  if (!format.value) {
-    showToast('No supported target format is available for this file.', 'error');
-    return;
-  }
+  if (!currentFile || !format.value) return;
 
   const extension = getExtension(currentFile.name);
   const target = format.value;
+  const quality = Number(qualityRange.value) / 100;
 
-  convertBtn.textContent = 'Converting... Please wait';
+  convertBtn.textContent = 'Converting...';
   convertBtn.disabled = true;
   downloadBtn.hidden = true;
 
   try {
-    if (['heic', 'heif'].includes(extension)) {
-      await convertHeic(target);
-    } else if (['docx', 'odt'].includes(extension)) {
-      await convertAdvancedDocs(extension, target);
-    } else if (IMAGE_FORMATS.includes(target) && target !== 'svg') {
-      await convertImage(extension, target);
+    if (HEIC_FORMATS.includes(extension)) {
+      currentBlob = await convertHeicFile(target, quality);
+    } else if (extension === 'docx' || extension === 'odt') {
+      currentBlob = await convertDocumentFile(extension, target);
+    } else if (
+      (IMAGE_INPUT_FORMATS.includes(extension) || extension === 'svg') &&
+      IMAGE_OUTPUT_FORMATS.includes(target)
+    ) {
+      currentBlob = await convertImageFile(currentFile, extension, target, quality);
     } else {
-      await convertText(extension, target);
+      currentBlob = await convertTextDataFile(extension, target);
     }
-    showToast('File converted successfully!', 'success');
+
+    convertedTarget = target;
+    downloadBtn.textContent = `Download .${target.toUpperCase()} (${formatBytes(currentBlob.size)})`;
+    downloadBtn.hidden = false;
+    showToast(`Converted to ${target.toUpperCase()}!`, 'success');
   } catch (err) {
     console.error('File conversion failed:', err);
     showToast(
@@ -452,8 +439,8 @@ convertBtn.addEventListener('click', async () => {
 });
 
 downloadBtn.addEventListener('click', () => {
-  if (!currentBlob || !currentFile) return;
+  if (!currentBlob || !currentFile || !convertedTarget) return;
   const dotIndex = currentFile.name.lastIndexOf('.');
   const baseName = dotIndex > 0 ? currentFile.name.slice(0, dotIndex) : currentFile.name;
-  downloadBlob(currentBlob, `${baseName}.${format.value}`);
+  downloadBlob(currentBlob, `${baseName}.${convertedTarget}`);
 });
